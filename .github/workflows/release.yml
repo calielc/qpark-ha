@@ -1,0 +1,72 @@
+name: Release
+
+# Each merge into main makes a release with a new version and a tag v<version>.
+# The squash-merged pull request title picks the version (see .github/scripts/next_version.py):
+#   "feat!: ..." or a "BREAKING CHANGE:" line -> major, "feat: ..." -> minor, any other type -> patch.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+# Releases are made one at a time, in order. A running release is never stopped half way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Make the release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The full history and the tags, to find the last release and the commits after it.
+          fetch-depth: 0
+
+      - name: Choose the version
+        id: next
+        run: python3 .github/scripts/next_version.py | tee -a "${GITHUB_OUTPUT}"
+
+      - name: Write the release notes
+        env:
+          PREVIOUS: ${{ steps.next.outputs.previous }}
+        run: |
+          range="${PREVIOUS:+${PREVIOUS}..}HEAD"
+          {
+            echo "## Changes"
+            echo
+            git log --no-merges --pretty='- %s' "${range}"
+          } > notes.md
+          cat notes.md
+
+      # HACS installs this zip. The manifest in it has the version of the release.
+      - name: Build the zip
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          python3 - <<'STAMP'
+          import json, os
+          path = "custom_components/qpark/manifest.json"
+          manifest = json.load(open(path))
+          manifest["version"] = os.environ["VERSION"]
+          with open(path, "w") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          STAMP
+          cd custom_components/qpark
+          zip -r ../../qpark.zip . -x '__pycache__/*'
+
+      # GitHub makes the tag v<version> on the commit of this run.
+      - name: Create the release
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          gh release create "v${VERSION}" qpark.zip \
+            --target "${GITHUB_SHA}" \
+            --title "v${VERSION}" \
+            --notes-file notes.md \
+            --latest

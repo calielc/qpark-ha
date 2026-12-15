@@ -1,0 +1,31 @@
+name: Validate
+
+# hassfest checks the integration the way Home Assistant loads it, and the HACS action checks that HACS can install it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # The repository is not in the home-assistant/brands list. HACS reads the licence of the default branch,
+          # so a pull request cannot change that result: pull requests skip it, main and the weekly run check it.
+          ignore: ${{ github.event_name == 'pull_request' && 'brands license' || 'brands' }}

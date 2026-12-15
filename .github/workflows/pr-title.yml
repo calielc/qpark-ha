@@ -1,0 +1,21 @@
+name: Pull request title
+
+# The title of a pull request becomes the commit message when it is squash merged,
+# and the release workflow reads its type to choose the version.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    name: title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The title goes in through the environment, not the command line, so a title cannot run a command.
+      - env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 .github/scripts/next_version.py --check-title "${PR_TITLE}"
