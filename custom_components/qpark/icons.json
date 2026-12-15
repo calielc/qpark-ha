@@ -14,6 +14,9 @@
       },
       "start_session": {
         "default": "mdi:play-circle-outline"
+      },
+      "refresh_now": {
+        "default": "mdi:refresh"
       }
     },
     "sensor": {

@@ -24,6 +24,7 @@ ACTIVE_URL = f"{API_URL}/sessionhistory/v1/sessions/active?language=en"
 START_URL = f"{API_URL}/mstpsessiontracking/v1/mobile/sessions/start"
 PLATES_URL = f"{API_URL}/access/v1/LicensePlates"
 PAYMENTS_URL = f"{API_URL}/payments/v1/payments/paymentsetups"
+VALIDATE_URL = f"{API_URL}/mstpsessiontracking/v1/mobile/sessions/validate"
 HISTORY_URL = f"{API_URL}/sessionhistory/v1/sessions/ended?language=en"
 ZONE_URL = f"{API_URL}/locations/v1/facilities/qpark?zoneUID=7011&zoneCountryCode=NL&language=en"
 STOP_URL = f"{API_URL}/mstpsessiontracking/v1/mobile/sessions/{SESSION_ID}/stop"
@@ -91,3 +92,9 @@ def entry() -> MockConfigEntry:
             CONF_EXPIRES_AT: time.time() + 3600,
         },
     )
+
+
+@pytest.fixture(autouse=True)
+def no_settle_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not wait for the backend to list a new session in tests."""
+    monkeypatch.setattr("custom_components.qpark.coordinator.START_SETTLE_SECONDS", 0)

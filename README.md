@@ -6,19 +6,20 @@ A Home Assistant custom integration that shows whether you have a running Q-Park
 
 | Entity | Type | Meaning |
 | --- | --- | --- |
-| Running session | Binary sensor (running) | On while at least one session is running |
-| Running session start / end / duration | Sensor (timestamp, timestamp, minutes) | When the running session started, when it is planned to end, and how long it has run. The duration updates with each poll |
-| Running session estimated price | Sensor (monetary) | The estimated price of the running session |
-| Running session zone / address / license plate | Sensor | The zone, its street address and the plate of the running session |
-| Last session start / end / duration / zone / address / license plate / fee | Sensor | The same for the session that ended last. The fee is the price Q-Park charged, in its currency. Read again when a session starts or ends |
+| Active session | Binary sensor (running) | On while at least one session is running |
+| Active session start / end / duration | Sensor (timestamp, timestamp, minutes) | When the active session started, when it is planned to end, and how long it has run. The duration updates with each poll |
+| Active session estimated price | Sensor (monetary) | The estimated price of the active session |
+| Active session zone / address / license plate | Sensor | The zone, its street address and the plate of the active session |
+| Previous session start / end / duration / zone / address / license plate / fee | Sensor | The same for the session that ended last. The fee is the price Q-Park charged, in its currency. Read again when a session starts or ends |
 | Zone code | Text | Type the code of the zone here (for example `5190`). The Start parking button parks in this zone. Leave it empty to use the zone saved in the options |
-| License plate | Text (configuration) | The plate to park with. Empty means the plate saved in the options, and then the plate of your last session. The `in_use` attribute shows which one is used |
-| Payment method id | Text (configuration) | The saved payment method to pay with. Empty means the one saved in the options, and then the one of your last session |
-| Parking duration | Number (configuration) | Minutes the Start parking button parks for. Starts at the duration saved in the options, or 60 |
+| License plate | Select (control) | The plate to park with, chosen from the plates registered in your Q-Park account. Automatic means the plate saved in the options, then the plate of your last session, then the default plate of the account. The `in_use` attribute shows which one is used |
+| Payment method | Select (control) | The payment method to pay with, chosen from the active ones in your account (shown as the kind and the last four characters). Automatic works the same way as for the plate |
+| Parking duration | Number (control) | Minutes the Start parking button parks for. Starts at the duration saved in the options, or 0. **0 means no end time**: the session runs until the latest end the zone allows (24 hours when the zone gives none), or until you stop it. A duration you set here is kept across restarts |
 | Start parking | Button | Starts a session in the zone code above (or the saved zone), with the plate, payment method and duration above. Available when a zone, a plate and a payment method are known and no session runs. After one earlier session, the plate and payment method are known by themselves |
 | Stop parking | Button | Stops the running session, available only while one runs |
+| Refresh now | Button | Reads Q-Park again at once (sessions, history, plates and payment methods), the same as the qpark.refresh_now action. After a start it also reads a few times by itself until the session shows up |
 
-The running session sensors are unknown while no session runs. The last session sensors are unknown until one has ended. The integration reads the running session every 5 minutes by default. Each read comes up to one minute earlier or later, at random, so many installations do not all call Q-Park at once. Change the interval (1 to 60 minutes) in the Configure dialog; a read is never closer than 30 seconds to the one before. The history for the last session is read when Home Assistant starts and whenever a session starts or ends, and the address of a zone is looked up once. The running session duration only moves when a read happens. Run `qpark.refresh_now` to read everything at once. Starting or stopping a session from Home Assistant also reads at once. Turn "Read Q-Park automatically" off in the Configure dialog to stop the timer: Q-Park is then read at setup, after a start or stop from Home Assistant, and when you run `qpark.refresh_now`. A session you start or stop in the Q-Park app then shows up only after a refresh.
+The active session sensors are unknown while no session runs. The previous session sensors are unknown until one has ended. The integration reads the running session every 5 minutes by default. Each read comes up to one minute earlier or later, at random, so many installations do not all call Q-Park at once. Change the interval (1 to 60 minutes) in the Configure dialog; a read is never closer than 30 seconds to the one before. The history for the last session is read when Home Assistant starts and whenever a session starts or ends, and the address of a zone is looked up once. The running session duration only moves when a read happens. Run `qpark.refresh_now` to read everything at once. Starting or stopping a session from Home Assistant also reads at once. Turn "Read Q-Park automatically" off in the Configure dialog to stop the timer: Q-Park is then read at setup, after a start or stop from Home Assistant, and when you run `qpark.refresh_now`. A session you start or stop in the Q-Park app then shows up only after a refresh.
 
 ## Installation
 
@@ -37,7 +38,7 @@ Setup asks for two things.
 
 Home Assistant keeps a refresh token and never stores your password, and renews the access token by itself. If Q-Park rejects the refresh token, Home Assistant asks you to log in again. To log out, delete the integration. That removes the stored tokens from Home Assistant. The integration does not revoke the token at Q-Park, so log out of the app's account there too if you need that.
 
-After setup you can set the zone code, plate, payment method and duration in the entities of the Q-Park device. The Configure dialog saves the same values as defaults. A value in an entity wins over the Configure dialog, and that wins over your last session.
+After setup you can set the zone code, plate, payment method and duration in the entities of the Q-Park device. In the Configure dialog, a duration of 0, or an empty one, also means no end time. The Configure dialog saves the same values as defaults. A value in an entity wins over the Configure dialog, and that wins over your last session.
 
 ## Actions
 
@@ -45,9 +46,9 @@ All actions take an optional `config_entry_id`, needed only when more than one Q
 
 | Action | Fields | What it does |
 | --- | --- | --- |
-| `qpark.refresh_now` | none | Reads the running session and the last session from Q-Park right now, without waiting for the next poll |
-| `qpark.start_session_in_zone` | `zone_code`, optionally `license_plate`, `payment_setup_id`, `duration` or `end_time` | Starts a session in the zone with this code, with the plate, payment method and duration saved in the options as defaults |
-| `qpark.start_session` | `zone_code` and/or `zone_uid`, `license_plate`, `payment_setup_id`, `duration` or `end_time`, and optionally `zone_country_code`, `zone_provider`, `parking_type`, `plate_country_code` | Starts a street parking session |
+| `qpark.refresh_now` | none | Reads the active session and the previous session from Q-Park right now, without waiting for the next poll |
+| `qpark.start_session_in_zone` | `zone_code`, optionally `license_plate`, `payment_setup_id`, `duration` or `end_time` | Starts a session in the zone with this code, with the plate, payment method and duration of the device as defaults. A `duration` of 0 means no end time |
+| `qpark.start_session` | `zone_code` and/or `zone_uid`, `license_plate`, `payment_setup_id`, `duration` or `end_time`, and optionally `zone_country_code`, `zone_provider`, `parking_type`, `plate_country_code` | Starts a street parking session. A `duration` of 0 means no end time |
 | `qpark.stop_session` | optional `session_id` | Stops the given session, or every running session |
 | `qpark.set_end_time` | `duration` or `end_time`, optional `session_id` | Changes the planned end |
 | `qpark.get_session_history` | optional `limit` (default 10) | Returns the ended sessions, newest first, with the zone code, plate, price and the payment method id to use in `start_session` |

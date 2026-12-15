@@ -57,7 +57,7 @@ start_session:
       required: false
       selector:
         number:
-          min: 1
+          min: 0
           max: 1440
           unit_of_measurement: min
           mode: box
@@ -192,7 +192,7 @@ start_session_in_zone:
       required: false
       selector:
         number:
-          min: 1
+          min: 0
           max: 1440
           unit_of_measurement: min
           mode: box

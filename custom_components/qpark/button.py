@@ -1,4 +1,4 @@
-"""Button to stop the running parking session."""
+"""Buttons to start and stop a parking session and to read Q-Park now."""
 
 from collections.abc import Mapping
 from datetime import timedelta
@@ -32,7 +32,8 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the button."""
-    async_add_entities([QParkStartButton(entry.runtime_data), QParkStopButton(entry.runtime_data)])
+    coordinator = entry.runtime_data
+    async_add_entities([QParkStartButton(coordinator), QParkStopButton(coordinator), QParkRefreshButton(coordinator)])
 
 
 class QParkStartButton(QParkEntity, ButtonEntity):
@@ -70,12 +71,13 @@ class QParkStartButton(QParkEntity, ButtonEntity):
             parking_type=ParkingType[options.get(CONF_PARKING_TYPE, "non_barrier").upper()],
         )
         plate, country, payment = self.coordinator.start_defaults()
+        minutes = self.coordinator.start_duration()  # 0 means no end time
         await self.coordinator.async_start_session(
             zone=zone,
             license_plate=str(plate),
             plate_country_code=country,
             payment_setup_id=str(payment),
-            end=dt_util.utcnow() + timedelta(minutes=self.coordinator.start_duration()),
+            end=dt_util.utcnow() + timedelta(minutes=minutes) if minutes > 0 else None,
         )
 
 
@@ -105,3 +107,17 @@ class QParkStopButton(QParkEntity, ButtonEntity):
                 translation_placeholders={"error": str(err)},
             ) from err
         await self.coordinator.async_request_refresh()
+
+
+class QParkRefreshButton(QParkEntity, ButtonEntity):
+    """Reads the sessions, history, plates and payment methods from Q-Park now, like the refresh_now action."""
+
+    _attr_translation_key = "refresh_now"
+
+    def __init__(self, coordinator: QParkCoordinator) -> None:
+        """Initialise the button."""
+        super().__init__(coordinator, "refresh_now")
+
+    async def async_press(self) -> None:
+        """Read Q-Park again."""
+        await self.coordinator.async_refresh_now()

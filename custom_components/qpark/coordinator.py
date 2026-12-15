@@ -1,5 +1,6 @@
 """Data update coordinator for the Q-Park integration."""
 
+import asyncio
 from collections.abc import Callable
 from datetime import datetime, timedelta
 import logging
@@ -39,6 +40,9 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+START_SETTLE_SECONDS = 4  # Q-Park lists a new session a few seconds after the start call
+START_SETTLE_TRIES = 4
 
 type QParkConfigEntry = ConfigEntry[QParkCoordinator]
 
@@ -121,9 +125,9 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         return known
 
     async def async_start_session(
-        self, *, zone: Zone, license_plate: str, plate_country_code: str, payment_setup_id: str, end: datetime
+        self, *, zone: Zone, license_plate: str, plate_country_code: str, payment_setup_id: str, end: datetime | None
     ) -> None:
-        """Start a session, report a failure as a Home Assistant error and refresh."""
+        """Start a session (with no end time: until the latest end the zone allows), report a failure and refresh."""
         try:
             await self.client.async_start_session(
                 zone=zone,
@@ -138,7 +142,12 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
                 translation_key="start_failed",
                 translation_placeholders={"error": str(err)},
             ) from err
-        await self.async_request_refresh()
+        # The backend does not list the new session at once, so read until it shows up.
+        for _ in range(START_SETTLE_TRIES):
+            await asyncio.sleep(START_SETTLE_SECONDS)
+            await self.async_refresh()
+            if self.data:
+                break
 
     def start_defaults(self) -> tuple[str | None, str, str | None]:
         """Return the plate, its country and the payment method to park with.

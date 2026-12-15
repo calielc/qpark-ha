@@ -31,7 +31,7 @@ from .conftest import (
     ZONE_URL,
 )
 
-BINARY = "binary_sensor.q_park_running_session"
+BINARY = "binary_sensor.q_park_active_session"
 STOP_BUTTON = "button.q_park_stop_parking"
 
 
@@ -57,10 +57,10 @@ async def test_session_running(
     await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
 
     assert hass.states.get(BINARY).state == STATE_ON
-    assert hass.states.get("sensor.q_park_running_session_zone").state == "Centrum"
-    assert hass.states.get("sensor.q_park_running_session_license_plate").state == "AB123C"
-    assert hass.states.get("sensor.q_park_running_session_estimated_price").state == "4.5"
-    assert hass.states.get("sensor.q_park_running_session_end").state.startswith("2099-12-15T12:00")
+    assert hass.states.get("sensor.q_park_active_session_zone").state == "Centrum"
+    assert hass.states.get("sensor.q_park_active_session_license_plate").state == "AB123C"
+    assert hass.states.get("sensor.q_park_active_session_estimated_price").state == "4.5"
+    assert hass.states.get("sensor.q_park_active_session_end").state.startswith("2099-12-15T12:00")
     assert hass.states.get(STOP_BUTTON).state != STATE_UNAVAILABLE
 
 
@@ -68,7 +68,7 @@ async def test_no_session(hass: HomeAssistant, entry: MockConfigEntry, aioclient
     await _setup(hass, entry, aioclient_mock, [])
 
     assert hass.states.get(BINARY).state == STATE_OFF
-    assert hass.states.get("sensor.q_park_running_session_zone").state == STATE_UNKNOWN
+    assert hass.states.get("sensor.q_park_active_session_zone").state == STATE_UNKNOWN
     assert hass.states.get(STOP_BUTTON).state == STATE_UNAVAILABLE
 
 
@@ -202,7 +202,7 @@ async def test_entities_are_registered(
 
     registry = er.async_get(hass)
     unique_ids = {item.unique_id for item in er.async_entries_for_config_entry(registry, entry.entry_id)}
-    assert len(unique_ids) == 21
+    assert len(unique_ids) == 22
     assert {
         f"{entry.entry_id}_session_address",
         f"{entry.entry_id}_start_session",

@@ -23,7 +23,7 @@ CONF_AUTO_REFRESH = "auto_refresh"  # read Q-Park on a timer; when off, only on 
 CONF_SCAN_INTERVAL = "scan_interval"  # minutes between automatic reads
 
 DEFAULT_COUNTRY_CODE = "NL"
-DEFAULT_DURATION = 60  # minutes
+DEFAULT_DURATION = 0  # minutes; 0 means no end time
 
 DEFAULT_SCAN_INTERVAL_MINUTES = 5
 SCAN_INTERVAL = timedelta(minutes=DEFAULT_SCAN_INTERVAL_MINUTES)

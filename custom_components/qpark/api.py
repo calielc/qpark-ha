@@ -9,7 +9,7 @@ and the app's API Management subscription key.
 import base64
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import IntEnum
 import hashlib
 import json
@@ -310,6 +310,22 @@ def _provider(value: Any) -> ZoneProvider:
     return ZoneProvider.UNKNOWN
 
 
+def _start_payload(
+    zone: Zone, access_device: dict[str, Any], payment_setup_id: str, end: datetime, *, user_specified: bool
+) -> dict[str, Any]:
+    """Return the body of a start or validate call; both take the same fields."""
+    return {
+        "PaymentSetupId": payment_setup_id,
+        "Zone": zone.as_payload(),
+        "AccessDevice": access_device,
+        "EndDateTimeUTC": end.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "EntryRightId": None,
+        "ParkingProfileType": None,
+        "TariffTypeId": None,
+        "UserSpecifiedEndTime": user_specified,
+    }
+
+
 def _plate_key(value: str) -> str:
     """Return a plate without dashes or spaces and in upper case, for comparing."""
     return "".join(char for char in value.upper() if char.isalnum())
@@ -461,6 +477,7 @@ _FORM_TOKEN = re.compile(
     r'name="__RequestVerificationToken"[^>]*value="([^"]+)"|value="([^"]+)"[^>]*name="__RequestVerificationToken"'
 )
 MAX_LOGIN_REDIRECTS = 8
+OPEN_END_FALLBACK = timedelta(hours=24)
 
 
 async def async_login_with_password(
@@ -696,21 +713,34 @@ class QParkClient:
         license_plate: str,
         plate_country_code: str,
         payment_setup_id: str,
-        end: datetime,
+        end: datetime | None,
     ) -> ActiveSession:
-        """Start a street parking session that ends at `end`."""
-        payload = {
-            "PaymentSetupId": payment_setup_id,
-            "Zone": zone.as_payload(),
-            "AccessDevice": await self._async_access_device(license_plate, plate_country_code),
-            "EndDateTimeUTC": end.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "EntryRightId": None,
-            "ParkingProfileType": None,
-            "TariffTypeId": None,
-            "UserSpecifiedEndTime": True,
-        }
+        """Start a street parking session that ends at `end`, or when `end` is None at the latest end allowed."""
+        access_device = await self._async_access_device(license_plate, plate_country_code)
+        user_specified = end is not None
+        if end is None:
+            end = await self._async_latest_end(zone, access_device, payment_setup_id)
+        payload = _start_payload(zone, access_device, payment_setup_id, end, user_specified=user_specified)
         result = await self._request("POST", "mstpsessiontracking", "v1/mobile/sessions/start", json_body=payload)
         return ActiveSession.from_api(result if isinstance(result, dict) else {})
+
+    async def _async_latest_end(self, zone: Zone, access_device: dict[str, Any], payment_setup_id: str) -> datetime:
+        """Return how late the zone allows parking, the way the app does it; no end time has no meaning for Q-Park.
+
+        The app asks the backend to validate the session and uses `ParkingAllowedUntil`. The backend leaves that
+        empty (year 1) at times when it has no limit to give, for example at night, and then the end is 24 hours away.
+        """
+        now = datetime.now(UTC)
+        fallback = now + OPEN_END_FALLBACK
+        payload = _start_payload(zone, access_device, payment_setup_id, fallback, user_specified=False)
+        try:
+            result = await self._request(
+                "POST", "mstpsessiontracking", "v1/mobile/sessions/validate", json_body=payload
+            )
+        except QParkApiError:
+            return fallback
+        allowed = _parse_datetime(_lower_keys(result).get("parkingalloweduntil"))
+        return allowed if allowed is not None and allowed > now else fallback
 
     async def _async_access_device(self, license_plate: str, country_code: str) -> dict[str, Any]:
         """Return the plate as the backend wants it: a copy of the plate registered in the account.

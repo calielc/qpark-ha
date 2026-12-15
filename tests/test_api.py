@@ -732,3 +732,74 @@ async def test_odd_plate_and_payment_lists_are_empty(
 
     assert await client.async_get_license_plates() == []
     assert await client.async_get_payment_setups() == []
+
+
+VALIDATE_PATH = "/mstpsessiontracking/v1/mobile/sessions/validate"
+
+
+def _start_open_ended(session: aiohttp.ClientSession) -> Any:
+    return QParkClient(session, API_KEY, _tokens()).async_start_session(
+        zone=Zone(country_code="NL", uid="7011"),
+        license_plate="AB123C",
+        plate_country_code="NL",
+        payment_setup_id="pay-1",
+        end=None,
+    )
+
+
+async def test_start_without_end_uses_the_latest_end_the_zone_allows(
+    backend: FakeBackend, session: aiohttp.ClientSession
+) -> None:
+    # Arrange
+    backend.reply(START_PATH, {"Result": ACTIVE_SESSION})
+    backend.reply(PLATES_PATH, {"Result": []})
+    backend.reply(VALIDATE_PATH, {"Result": {"parkingAllowedUntil": "2099-12-15T21:00:00", "totalAmount": 1.5}})
+
+    # Act
+    started = await _start_open_ended(session)
+
+    # Assert
+    assert started.id == SESSION_ID
+    validate = backend.last(VALIDATE_PATH).body
+    start = backend.last(START_PATH).body
+    assert validate["UserSpecifiedEndTime"] is False
+    assert start["EndDateTimeUTC"] == "2099-12-15T21:00:00Z"
+    assert start["UserSpecifiedEndTime"] is False
+    assert {key: value for key, value in start.items() if key not in ("EndDateTimeUTC", "UserSpecifiedEndTime")} == {
+        key: value for key, value in validate.items() if key not in ("EndDateTimeUTC", "UserSpecifiedEndTime")
+    }
+
+
+@pytest.mark.parametrize(
+    "validate_reply",
+    [
+        {"Result": {"parkingAllowedUntil": "0001-01-01T00:00:00"}},
+        {"Result": {"parkingAllowedUntil": "2001-01-01T00:00:00"}},
+        {"Result": {}},
+        {"Result": None},
+    ],
+)
+async def test_start_without_end_falls_back_to_24_hours(
+    backend: FakeBackend, session: aiohttp.ClientSession, validate_reply: dict[str, Any]
+) -> None:
+    backend.reply(START_PATH, {"Result": ACTIVE_SESSION})
+    backend.reply(PLATES_PATH, {"Result": []})
+    backend.reply(VALIDATE_PATH, validate_reply)
+
+    await _start_open_ended(session)
+
+    end = datetime.fromisoformat(backend.last(START_PATH).body["EndDateTimeUTC"].replace("Z", "+00:00"))
+    assert 23 * 3600 < (end - datetime.now(UTC)).total_seconds() <= 24 * 3600
+
+
+async def test_start_without_end_still_starts_when_the_validation_is_refused(
+    backend: FakeBackend, session: aiohttp.ClientSession
+) -> None:
+    backend.reply(START_PATH, {"Result": ACTIVE_SESSION})
+    backend.reply(PLATES_PATH, {"Result": []})
+    backend.reply(VALIDATE_PATH, {"Error": {"Message": "nope"}}, status=400)
+
+    started = await _start_open_ended(session)
+
+    assert started.id == SESSION_ID
+    assert backend.last(START_PATH).body["UserSpecifiedEndTime"] is False

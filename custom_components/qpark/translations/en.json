@@ -33,7 +33,7 @@
   "entity": {
     "binary_sensor": {
       "session_active": {
-        "name": "Running session"
+        "name": "Active session"
       }
     },
     "button": {
@@ -42,50 +42,53 @@
       },
       "start_session": {
         "name": "Start parking"
+      },
+      "refresh_now": {
+        "name": "Refresh now"
       }
     },
     "sensor": {
       "session_start": {
-        "name": "Running session start"
+        "name": "Active session start"
       },
       "session_end": {
-        "name": "Running session end"
+        "name": "Active session end"
       },
       "session_price": {
-        "name": "Running session estimated price"
+        "name": "Active session estimated price"
       },
       "session_zone": {
-        "name": "Running session zone"
+        "name": "Active session zone"
       },
       "session_license_plate": {
-        "name": "Running session license plate"
+        "name": "Active session license plate"
       },
       "session_address": {
-        "name": "Running session address"
+        "name": "Active session address"
       },
       "session_duration": {
-        "name": "Running session duration"
+        "name": "Active session duration"
       },
       "last_session_start": {
-        "name": "Last session start"
+        "name": "Previous session start"
       },
       "last_session_end": {
-        "name": "Last session end"
+        "name": "Previous session end"
       },
       "last_session_zone": {
-        "name": "Last session zone"
+        "name": "Previous session zone"
       },
       "last_session_fee": {
-        "name": "Last session fee"
+        "name": "Previous session fee"
       },
       "last_session_duration": {
-        "name": "Last session duration"
+        "name": "Previous session duration"
       },
       "last_session_address": {
-        "name": "Last session address"
+        "name": "Previous session address"
       },
       "last_session_license_plate": {
-        "name": "Last session license plate"
+        "name": "Previous session license plate"
       }
     },
     "text": {
@@ -209,7 +212,7 @@
         },
         "duration": {
           "name": "Duration",
-          "description": "Minutes to park. Use this or the end time."
+          "description": "Minutes to park. Use this or the end time. 0 means no end time: the session runs until the latest end the zone allows (24 hours when it gives none), or until you stop it."
         },
         "end_time": {
           "name": "End time",
@@ -319,7 +322,7 @@
         },
         "duration": {
           "name": "Duration",
-          "description": "Minutes to park. Defaults to the saved duration."
+          "description": "Minutes to park. Defaults to the duration set on the device. 0 means no end time: the session runs until the latest end the zone allows (24 hours when it gives none), or until you stop it."
         },
         "end_time": {
           "name": "End time",
@@ -329,7 +332,7 @@
     },
     "refresh_now": {
       "name": "Refresh now",
-      "description": "Reads the running session and the last session from Q-Park right now, without waiting for the next poll.",
+      "description": "Reads the active session and the previous session from Q-Park right now, without waiting for the next poll.",
       "fields": {
         "config_entry_id": {
           "name": "Account",
@@ -351,7 +354,7 @@
           "license_plate": "License plate",
           "plate_country_code": "Plate country",
           "payment_setup_id": "Payment method id",
-          "duration": "Duration",
+          "duration": "Duration in minutes (0 or empty = no end time)",
           "zone_code": "Zone code (as in the app, e.g. 5190)",
           "scan_interval": "Read Q-Park every (minutes)",
           "auto_refresh": "Read Q-Park automatically"

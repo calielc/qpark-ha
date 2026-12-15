@@ -129,11 +129,13 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> QParkCoordinator
     return entries[0].runtime_data
 
 
-def _end_time(data: dict[str, Any]) -> datetime:
-    """Return the requested end time from `duration` or `end_time`."""
+def _end_time(data: dict[str, Any]) -> datetime | None:
+    """Return the requested end time from `duration` or `end_time`; a duration of 0 means no end time (None)."""
     if (end := data.get(ATTR_END_TIME)) is not None:
         end = dt_util.as_utc(end if end.tzinfo else end.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE))
     elif (minutes := data.get(ATTR_DURATION)) is not None:
+        if minutes == 0:
+            return None
         end = dt_util.utcnow() + timedelta(minutes=minutes)
     else:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="end_required")
@@ -219,6 +221,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def set_end_time(call: ServiceCall) -> None:
         coordinator = _get_coordinator(hass, call)
         end = _end_time(call.data)
+        if end is None:  # a running session needs a new end; "no end" only exists for a start
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="end_required")
         try:
             for session_id in _session_ids(coordinator, call.data):
                 await coordinator.client.async_set_end_time(session_id, end)

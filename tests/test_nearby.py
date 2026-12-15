@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
-from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -18,7 +17,16 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.qpark.api import API_URL, NearbyZone, ZoneProvider
 from custom_components.qpark.const import DOMAIN, SCAN_INTERVAL
 
-from .conftest import ACTIVE_SESSION, ACTIVE_URL, HISTORY_URL, PAYMENTS_URL, PLATES_URL, START_URL, ZONE_URL
+from .conftest import (
+    ACTIVE_SESSION,
+    ACTIVE_URL,
+    HISTORY_URL,
+    PAYMENTS_URL,
+    PLATES_URL,
+    START_URL,
+    VALIDATE_URL,
+    ZONE_URL,
+)
 
 ENDED_ZONE_URL = f"{API_URL}/locations/v1/facilities/qpark?zoneUID=772.C34&zoneCountryCode=NL&language=en"
 OWN_URL = f"{API_URL}/locations/v1/facilities/qpark/inradius"
@@ -188,7 +196,7 @@ async def test_address_sensor_shows_the_zone_address(
     await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
 
     # Assert
-    assert hass.states.get("sensor.q_park_running_session_address").state == "Stationsplein 1, Utrecht"
+    assert hass.states.get("sensor.q_park_active_session_address").state == "Stationsplein 1, Utrecht"
 
 
 async def test_address_lookup_failure_leaves_the_sensors_working(
@@ -207,8 +215,8 @@ async def test_address_lookup_failure_leaves_the_sensors_working(
     await hass.async_block_till_done()
 
     # Assert
-    assert hass.states.get("sensor.q_park_running_session_address").state == "unknown"
-    assert hass.states.get("sensor.q_park_running_session_zone").state == "Centrum"
+    assert hass.states.get("sensor.q_park_active_session_address").state == "unknown"
+    assert hass.states.get("sensor.q_park_active_session_zone").state == "Centrum"
 
 
 async def test_a_session_without_zone_codes_has_no_address(
@@ -216,7 +224,7 @@ async def test_a_session_without_zone_codes_has_no_address(
 ) -> None:
     await _setup(hass, entry, aioclient_mock, [{**ACTIVE_SESSION, "Zone": {}}])
 
-    assert hass.states.get("sensor.q_park_running_session_address").state == "unknown"
+    assert hass.states.get("sensor.q_park_active_session_address").state == "unknown"
 
 
 async def test_start_button_needs_the_options_and_no_running_session(
@@ -595,15 +603,15 @@ async def test_last_session_sensors_show_the_most_recently_ended_session(
     await _setup(hass, entry, aioclient_mock, [])
 
     # Assert
-    assert hass.states.get("sensor.q_park_last_session_start").state == "2026-11-25T15:42:51+00:00"
-    assert hass.states.get("sensor.q_park_last_session_end").state == "2026-11-25T15:54:33+00:00"
-    assert hass.states.get("sensor.q_park_last_session_zone").state == "Woensel"
-    assert hass.states.get("sensor.q_park_last_session_address").state == "Stationsplein 1, Utrecht"
-    assert hass.states.get("sensor.q_park_last_session_license_plate").state == "AB123C"
-    duration = hass.states.get("sensor.q_park_last_session_duration")
+    assert hass.states.get("sensor.q_park_previous_session_start").state == "2026-11-25T15:42:51+00:00"
+    assert hass.states.get("sensor.q_park_previous_session_end").state == "2026-11-25T15:54:33+00:00"
+    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_address").state == "Stationsplein 1, Utrecht"
+    assert hass.states.get("sensor.q_park_previous_session_license_plate").state == "AB123C"
+    duration = hass.states.get("sensor.q_park_previous_session_duration")
     assert float(duration.state) == pytest.approx(11.7, abs=0.1)
     assert duration.attributes["unit_of_measurement"] == "min"
-    fee = hass.states.get("sensor.q_park_last_session_fee")
+    fee = hass.states.get("sensor.q_park_previous_session_fee")
     assert fee.state == "0.1"
     assert fee.attributes["unit_of_measurement"] == "EUR"
 
@@ -614,8 +622,8 @@ async def test_last_session_sensors_are_unknown_without_history(
     await _setup(hass, entry, aioclient_mock, [])
 
     for key in ("start", "end", "duration", "zone", "address", "license_plate", "fee"):
-        assert hass.states.get(f"sensor.q_park_last_session_{key}").state == "unknown"
-    assert hass.states.get("sensor.q_park_last_session_fee").attributes.get("unit_of_measurement") is None
+        assert hass.states.get(f"sensor.q_park_previous_session_{key}").state == "unknown"
+    assert hass.states.get("sensor.q_park_previous_session_fee").attributes.get("unit_of_measurement") is None
 
 
 async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
@@ -624,7 +632,7 @@ async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
     # Arrange
     aioclient_mock.get(HISTORY_URL, status=500, text="down")
     await _setup(hass, entry, aioclient_mock, [])
-    assert hass.states.get("sensor.q_park_last_session_zone").state == "unknown"
+    assert hass.states.get("sensor.q_park_previous_session_zone").state == "unknown"
 
     # Act: the next poll finds the history working again.
     aioclient_mock.clear_requests()
@@ -635,7 +643,7 @@ async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
     await hass.async_block_till_done()
 
     # Assert
-    assert hass.states.get("sensor.q_park_last_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
 
 
 async def test_history_is_read_again_only_when_a_session_starts_or_ends(
@@ -661,7 +669,7 @@ async def test_history_is_read_again_only_when_a_session_starts_or_ends(
     # Assert
     assert unchanged == 1
     assert history_calls() == 1
-    assert hass.states.get("sensor.q_park_last_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
 
 
 async def test_duration_sensor_counts_minutes_since_the_start(
@@ -674,7 +682,7 @@ async def test_duration_sensor_counts_minutes_since_the_start(
     await _setup(hass, entry, aioclient_mock, [{**ACTIVE_SESSION, "SessionStartUTC": started}])
 
     # Assert
-    state = hass.states.get("sensor.q_park_running_session_duration")
+    state = hass.states.get("sensor.q_park_active_session_duration")
     assert float(state.state) == pytest.approx(42, abs=1)
     assert state.attributes["unit_of_measurement"] == "min"
 
@@ -684,7 +692,7 @@ async def test_duration_sensor_is_unknown_without_a_start_time(
 ) -> None:
     await _setup(hass, entry, aioclient_mock, [{k: v for k, v in ACTIVE_SESSION.items() if k != "SessionStartUTC"}])
 
-    assert hass.states.get("sensor.q_park_running_session_duration").state == "unknown"
+    assert hass.states.get("sensor.q_park_active_session_duration").state == "unknown"
 
 
 async def test_refresh_now_reads_the_running_and_the_last_session_at_once(
@@ -692,7 +700,7 @@ async def test_refresh_now_reads_the_running_and_the_last_session_at_once(
 ) -> None:
     # Arrange
     await _setup(hass, entry, aioclient_mock, [])
-    assert hass.states.get("sensor.q_park_last_session_zone").state == "unknown"
+    assert hass.states.get("sensor.q_park_previous_session_zone").state == "unknown"
     aioclient_mock.clear_requests()
     aioclient_mock.get(ACTIVE_URL, json={"Result": []})
     aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED]})
@@ -704,7 +712,7 @@ async def test_refresh_now_reads_the_running_and_the_last_session_at_once(
     await hass.services.async_call(DOMAIN, "refresh_now", {}, blocking=True)
 
     # Assert
-    assert hass.states.get("sensor.q_park_last_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
     assert [call[1].path for call in aioclient_mock.mock_calls].count("/sessionhistory/v1/sessions/ended") == 1
 
 
@@ -802,13 +810,14 @@ async def test_start_button_falls_back_to_the_plate_and_payment_of_the_last_sess
     aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED]})
     await _setup(hass, entry, aioclient_mock, [], {"zone_code": "5190"})
     assert hass.states.get("button.q_park_start_parking").state == "unknown"
+    aioclient_mock.post(VALIDATE_URL, json={"Result": {}})
     aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
 
     # Act
     await hass.services.async_call("button", "press", {"entity_id": "button.q_park_start_parking"}, blocking=True)
 
     # Assert
-    body = next(call[2] for call in aioclient_mock.mock_calls if call[0] == "POST")
+    body = next(call[2] for call in aioclient_mock.mock_calls if call[0] == "POST" and call[1].path.endswith("/start"))
     assert body["AccessDevice"]["Value"] == "AB123C"
     assert body["PaymentSetupId"] == "pay-9"
     assert body["Zone"]["UID"] == "772.C34"
@@ -842,11 +851,12 @@ async def test_start_in_zone_falls_back_to_the_last_session_too(
 ) -> None:
     aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED]})
     await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.post(VALIDATE_URL, json={"Result": {}})
     aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
 
     await hass.services.async_call(DOMAIN, "start_session_in_zone", {"zone_code": "5190"}, blocking=True)
 
-    body = next(call[2] for call in aioclient_mock.mock_calls if call[0] == "POST")
+    body = next(call[2] for call in aioclient_mock.mock_calls if call[0] == "POST" and call[1].path.endswith("/start"))
     assert body["AccessDevice"]["Value"] == "AB123C"
     assert body["PaymentSetupId"] == "pay-9"
 
@@ -880,7 +890,7 @@ async def _setup_with_choices(
     await _setup(hass, entry, aioclient_mock, [], options)
 
 
-async def test_plate_and_payment_method_are_selectors_in_the_configuration_section(
+async def test_plate_and_payment_method_are_selectors_among_the_controls(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:
     # Arrange / Act
@@ -893,8 +903,8 @@ async def test_plate_and_payment_method_are_selectors_in_the_configuration_secti
     assert plate.attributes["options"] == ["Automatic", "AB123C (3008)", "XY99Z"]
     assert payment.attributes["options"] == ["Automatic", "SepaDD ···6767 (default)", "Card ···4242"]
     assert plate.state == payment.state == "Automatic"
-    for entity_id in ("select.q_park_license_plate", "select.q_park_payment_method", "number.q_park_parking_duration"):
-        assert registry.async_get(entity_id).entity_category is EntityCategory.CONFIG
+    for entity_id in ("select.q_park_license_plate", "select.q_park_payment_method"):
+        assert registry.async_get(entity_id).entity_category is None  # controls, not configuration
     assert registry.async_get("text.q_park_zone_code").entity_category is None
 
 
@@ -907,6 +917,7 @@ async def test_automatic_uses_the_default_plate_and_payment_method_of_the_accoun
 
     # Act
     assert hass.states.get("button.q_park_start_parking").state == "unknown"
+    aioclient_mock.post(VALIDATE_URL, json={"Result": {}})
     await hass.services.async_call("button", "press", {"entity_id": "button.q_park_start_parking"}, blocking=True)
 
     # Assert
@@ -1003,7 +1014,7 @@ async def test_a_failing_plate_list_leaves_only_automatic_and_refresh_now_reads_
     ]
 
 
-async def test_the_duration_is_a_number_in_the_configuration_section(
+async def test_the_duration_is_a_number_control(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:
     # Arrange / Act: the options save 45 minutes.
@@ -1035,7 +1046,7 @@ async def test_the_duration_that_is_set_wins_and_is_used_by_the_button(
 async def test_the_duration_is_restored_after_a_restart(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:
-    mock_restore_cache(hass, [State("number.q_park_parking_duration", "30.0")])
+    mock_restore_cache(hass, [State("number.q_park_parking_duration", "30.0", {"custom": True})])
 
     await _setup(hass, entry, aioclient_mock, [])
 
@@ -1045,8 +1056,168 @@ async def test_the_duration_is_restored_after_a_restart(
 async def test_a_restored_duration_that_is_not_a_number_is_ignored(
     hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:
-    mock_restore_cache(hass, [State("number.q_park_parking_duration", "soon")])
+    mock_restore_cache(hass, [State("number.q_park_parking_duration", "soon", {"custom": True})])
 
     await _setup(hass, entry, aioclient_mock, [])
 
-    assert float(hass.states.get("number.q_park_parking_duration").state) == 60
+    assert float(hass.states.get("number.q_park_parking_duration").state) == 0
+
+
+async def test_a_duration_of_zero_starts_without_an_end_time(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [], OPTIONS)
+    aioclient_mock.post(VALIDATE_URL, json={"Result": {"parkingAllowedUntil": "2099-12-15T21:00:00"}})
+    aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
+
+    # Act
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.q_park_parking_duration", "value": 0}, blocking=True
+    )
+    await hass.services.async_call("button", "press", {"entity_id": "button.q_park_start_parking"}, blocking=True)
+
+    # Assert: the end is the latest the zone allows, and it is not an end the user chose.
+    assert float(hass.states.get("number.q_park_parking_duration").state) == 0
+    body = next(call[2] for call in aioclient_mock.mock_calls if call[0] == "POST" and call[1].path.endswith("/start"))
+    assert body["EndDateTimeUTC"] == "2099-12-15T21:00:00Z"
+    assert body["UserSpecifiedEndTime"] is False
+
+
+async def test_start_in_zone_with_duration_zero_has_no_end_time(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED]})
+    await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.post(VALIDATE_URL, json={"Result": {"parkingAllowedUntil": "0001-01-01T00:00:00"}})
+    aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
+
+    await hass.services.async_call(DOMAIN, "start_session_in_zone", {"zone_code": "5190", "duration": 0}, blocking=True)
+
+    body = next(call[2] for call in aioclient_mock.mock_calls if call[0] == "POST" and call[1].path.endswith("/start"))
+    assert body["UserSpecifiedEndTime"] is False
+    end = datetime.fromisoformat(body["EndDateTimeUTC"])
+    assert 23 * 3600 < (end - datetime.now(UTC)).total_seconds() <= 24 * 3600
+
+
+async def test_start_session_with_duration_zero_has_no_end_time(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.post(VALIDATE_URL, json={"Result": {}})
+    aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
+
+    await hass.services.async_call(
+        DOMAIN,
+        "start_session",
+        {"zone_uid": "7011", "license_plate": "AB123C", "payment_setup_id": "pay-1", "duration": 0},
+        blocking=True,
+    )
+
+    body = next(call[2] for call in aioclient_mock.mock_calls if call[0] == "POST" and call[1].path.endswith("/start"))
+    assert body["UserSpecifiedEndTime"] is False
+
+
+async def test_a_running_session_cannot_get_no_end_time(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
+
+    with pytest.raises(ServiceValidationError, match="duration or an end time"):
+        await hass.services.async_call(DOMAIN, "set_end_time", {"duration": 0}, blocking=True)
+
+
+async def test_an_empty_duration_in_the_options_means_no_end_time(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    assert form["data_schema"].schema  # the form is shown
+
+    # Act: the duration field was cleared, so the form sends none.
+    result = await hass.config_entries.options.async_configure(form["flow_id"], {"zone_code": "5190"})
+
+    # Assert
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["duration"] == 0
+    await hass.async_block_till_done()  # the entry reloads with the new options
+    assert float(hass.states.get("number.q_park_parking_duration").state) == 0
+
+
+async def test_the_options_form_suggests_no_end_time_until_something_is_saved(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await _setup(hass, entry, aioclient_mock, [])
+
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+
+    duration = next(key for key in form["data_schema"].schema if str(key) == "duration")
+    assert duration.description == {"suggested_value": 0}
+
+
+async def test_a_duration_that_came_from_the_options_is_not_restored_as_if_set_here(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: the last state shows 60 minutes, but it was not set on the device (no "custom" mark).
+    mock_restore_cache(hass, [State("number.q_park_parking_duration", "60.0", {"custom": False})])
+
+    # Act: the options now say 45.
+    await _setup(hass, entry, aioclient_mock, [], OPTIONS)
+
+    # Assert
+    state = hass.states.get("number.q_park_parking_duration")
+    assert float(state.state) == 45
+    assert state.attributes["custom"] is False
+
+
+async def test_the_custom_mark_shows_after_the_duration_is_set_on_the_device(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await _setup(hass, entry, aioclient_mock, [], OPTIONS)
+
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.q_park_parking_duration", "value": 15}, blocking=True
+    )
+
+    assert hass.states.get("number.q_park_parking_duration").attributes["custom"] is True
+
+
+async def test_after_a_start_the_session_is_read_until_the_backend_lists_it(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: the first reads after the start still show nothing, as the real backend does.
+    await _setup(hass, entry, aioclient_mock, [], OPTIONS)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(ACTIVE_URL, json={"Result": []})
+    aioclient_mock.get(HISTORY_URL, json={"Result": []})
+    aioclient_mock.get(PLATES_URL, json={"Result": []})
+    aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
+    aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
+
+    # Act
+    await hass.services.async_call("button", "press", {"entity_id": "button.q_park_start_parking"}, blocking=True)
+    reads = [call for call in aioclient_mock.mock_calls if call[1].path.endswith("/sessions/active")]
+
+    # Assert: it keeps reading, and stops after the last try.
+    assert len(reads) == 4
+
+
+async def test_the_refresh_button_reads_q_park_now(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    assert hass.states.get("binary_sensor.q_park_active_session").state == "off"
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(ACTIVE_URL, json={"Result": [ACTIVE_SESSION]})
+    aioclient_mock.get(ZONE_URL, json={"Result": OWN_ZONE})
+    aioclient_mock.get(HISTORY_URL, json={"Result": []})
+    aioclient_mock.get(PLATES_URL, json={"Result": []})
+    aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
+
+    # Act
+    await hass.services.async_call("button", "press", {"entity_id": "button.q_park_refresh_now"}, blocking=True)
+
+    # Assert
+    assert hass.states.get("binary_sensor.q_park_active_session").state == "on"

@@ -64,7 +64,8 @@ class QParkOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the zone, plate, payment method and duration."""
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            # An empty duration means no end time, the same as 0.
+            return self.async_create_entry(data={**user_input, CONF_DURATION: user_input.get(CONF_DURATION) or 0})
         text = TextSelector(TextSelectorConfig())
         schema = probatio.Schema(
             {
@@ -84,13 +85,16 @@ class QParkOptionsFlow(OptionsFlowWithReload):
                 probatio.Optional(CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL_MINUTES): NumberSelector(
                     NumberSelectorConfig(min=1, max=60, unit_of_measurement="min", mode=NumberSelectorMode.BOX)
                 ),
-                probatio.Optional(CONF_DURATION, default=DEFAULT_DURATION): NumberSelector(
-                    NumberSelectorConfig(min=1, max=1440, unit_of_measurement="min", mode=NumberSelectorMode.BOX)
+                probatio.Optional(CONF_DURATION): NumberSelector(
+                    NumberSelectorConfig(min=0, max=1440, unit_of_measurement="min", mode=NumberSelectorMode.BOX)
                 ),
             }
         )
         return self.async_show_form(
-            step_id="init", data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options)
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {CONF_DURATION: DEFAULT_DURATION, **self.config_entry.options}
+            ),
         )
 
 
