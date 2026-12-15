@@ -63,4 +63,9 @@ regexes = [
   '''(?i)NL91 ?ABNA ?0417 ?1643 ?00''',
   '''(?i)GB82 ?WEST ?1234 ?5698 ?7654 ?32''',
   '''(?i)DE89 ?3704 ?0044 ?0532 ?0130 ?00''',
+  # Fake values of this repository: a placeholder IBAN (check digits 00 are never valid), the password of the
+  # test user me@example.com, and the "Password" label of the login form.
+  '''NL00BANK[0-9]+''',
+  '''"password": "secret-pass"''',
+  '''"password": "Password"''',
 ]
