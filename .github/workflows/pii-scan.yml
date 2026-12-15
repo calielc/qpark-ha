@@ -1,0 +1,60 @@
+name: PII scan
+
+# Blocks a merge when a commit holds a secret or personal data (name, address, phone, IBAN, card, password).
+# Gitleaks is open source and free.
+on:
+  pull_request:
+    # "edited" runs the scan again when the title or the text of the pull request changes.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pii:
+    name: pii
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      # The personal literals, as Gitleaks [[rules]] blocks. Empty on PRs from forks, which get no secrets.
+      PII_RULES: ${{ secrets.PII_GITLEAKS_RULES }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install Gitleaks
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "${RUNNER_TEMP}" gitleaks
+      - name: Build the rules
+        run: |
+          cp .gitleaks.toml "${RUNNER_TEMP}/rules.toml"
+          if [ -n "${PII_RULES}" ]; then printf '\n%s\n' "${PII_RULES}" >> "${RUNNER_TEMP}/rules.toml"; else echo "No PII_GITLEAKS_RULES secret: only the shared rules run."; fi
+      # --redact keeps the matched text out of the public log.
+      - name: Scan the history
+        run: '"${RUNNER_TEMP}/gitleaks" git --config "${RUNNER_TEMP}/rules.toml" --redact --no-banner --verbose .'
+      # Gitleaks reads the changed files only. This step reads what it does not: the author, the committer and the
+      # message of every commit (a "Co-authored-by" line is part of the message), and the title and text of the pull
+      # request, which become the squash commit. The patterns are lines of a secret, so this public file does not
+      # name them. The log shows the commit hash only, never the matched text.
+      - name: Check the commits and the pull request text
+        env:
+          TRACE_PATTERNS: ${{ secrets.WORK_TRACE_PATTERNS }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -z "${TRACE_PATTERNS}" ]; then echo "No WORK_TRACE_PATTERNS secret: the commit text is not checked."; exit 0; fi
+          printf '%s\n' "${TRACE_PATTERNS}" | grep -v '^[[:space:]]*$' > "${RUNNER_TEMP}/traces.txt"
+          failed=0
+          for commit in $(git rev-list HEAD); do
+            if git show -s --format='%an <%ae>%n%cn <%ce>%n%B' "${commit}" | grep -qiE -f "${RUNNER_TEMP}/traces.txt"; then
+              echo "::error::Commit ${commit} has a work trace in its author, committer or message."
+              failed=1
+            fi
+          done
+          if printf '%s\n%s\n' "${PR_TITLE}" "${PR_BODY}" | grep -qiE -f "${RUNNER_TEMP}/traces.txt"; then
+            echo "::error::The title or the text of the pull request has a work trace."
+            failed=1
+          fi
+          exit "${failed}"
