@@ -1,0 +1,37 @@
+[project]
+name = "qpark-ha"
+version = "0.1.0"
+description = "Home Assistant custom integration for Q-Park street parking sessions"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.14"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+src = ["custom_components", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "C4", "PIE", "PT", "ASYNC", "PERF", "TID", "T20"]
+ignore = [
+  "RUF012", # Home Assistant entity attributes are class level and not mutated
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["T20"]
+"scripts/*" = ["T201"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+force-sort-within-sections = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-ra --cov=custom_components.qpark --cov-branch --cov-report=term-missing --cov-fail-under=90"
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+ignore_missing_imports = true
+files = ["custom_components"]

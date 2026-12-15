@@ -1,0 +1,362 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Q-Park",
+        "description": "Log in with your Q-Park account. The e-mail address and password are sent to Q-Park once to log in and are not stored. Home Assistant keeps only the login tokens. The API key is the key of the Q-Park app; see the README for how to find it.",
+        "data": {
+          "api_key": "API key",
+          "username": "E-mail address",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in to Q-Park again",
+        "description": "The Q-Park login is no longer valid. Log in again. The password is not stored.",
+        "data": {
+          "username": "E-mail address",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach Q-Park.",
+      "invalid_auth": "The e-mail address, the password or the API key was not accepted.",
+      "unknown": "Unexpected error. Check the Home Assistant log."
+    },
+    "abort": {
+      "already_configured": "This Q-Park account is already set up.",
+      "reauth_successful": "Login renewed.",
+      "unique_id_mismatch": "This login belongs to a different Q-Park account."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "session_active": {
+        "name": "Running session"
+      }
+    },
+    "button": {
+      "stop_session": {
+        "name": "Stop parking"
+      },
+      "start_session": {
+        "name": "Start parking"
+      }
+    },
+    "sensor": {
+      "session_start": {
+        "name": "Running session start"
+      },
+      "session_end": {
+        "name": "Running session end"
+      },
+      "session_price": {
+        "name": "Running session estimated price"
+      },
+      "session_zone": {
+        "name": "Running session zone"
+      },
+      "session_license_plate": {
+        "name": "Running session license plate"
+      },
+      "session_address": {
+        "name": "Running session address"
+      },
+      "session_duration": {
+        "name": "Running session duration"
+      },
+      "last_session_start": {
+        "name": "Last session start"
+      },
+      "last_session_end": {
+        "name": "Last session end"
+      },
+      "last_session_zone": {
+        "name": "Last session zone"
+      },
+      "last_session_fee": {
+        "name": "Last session fee"
+      },
+      "last_session_duration": {
+        "name": "Last session duration"
+      },
+      "last_session_address": {
+        "name": "Last session address"
+      },
+      "last_session_license_plate": {
+        "name": "Last session license plate"
+      }
+    },
+    "text": {
+      "zone_code": {
+        "name": "Zone code"
+      }
+    },
+    "number": {
+      "duration": {
+        "name": "Parking duration"
+      }
+    },
+    "select": {
+      "license_plate": {
+        "name": "License plate"
+      },
+      "payment_method": {
+        "name": "Payment method"
+      }
+    }
+  },
+  "selector": {
+    "zone_provider": {
+      "options": {
+        "qpark": "Q-Park",
+        "npr": "NPR",
+        "bpr": "BPR"
+      }
+    },
+    "parking_type": {
+      "options": {
+        "barrier": "Barrier",
+        "non_barrier": "No barrier"
+      }
+    }
+  },
+  "exceptions": {
+    "entry_not_found": {
+      "message": "Pass a config_entry_id; the Q-Park account could not be chosen automatically."
+    },
+    "end_required": {
+      "message": "Give either a duration or an end time."
+    },
+    "end_in_past": {
+      "message": "The end time must be in the future."
+    },
+    "no_active_session": {
+      "message": "No parking session is running."
+    },
+    "start_failed": {
+      "message": "Could not start the session: {error}"
+    },
+    "stop_failed": {
+      "message": "Could not stop the session: {error}"
+    },
+    "set_end_time_failed": {
+      "message": "Could not change the end time: {error}"
+    },
+    "no_location": {
+      "message": "No location found for {entity}. Pick a device tracker, person or zone with coordinates, or give latitude and longitude."
+    },
+    "find_zones_failed": {
+      "message": "Could not look up parking zones: {error}"
+    },
+    "history_failed": {
+      "message": "Could not read the parking history: {error}"
+    },
+    "zone_required": {
+      "message": "Give a zone code or a zone id."
+    },
+    "zone_code_unknown": {
+      "message": "Zone code {code} is not in your parking history. Give the zone id too; find it with the Find nearby zones action."
+    },
+    "start_details_missing": {
+      "message": "Give a license plate and a payment method id, or save them in the integration options."
+    },
+    "refresh_failed": {
+      "message": "Could not read the parking data from Q-Park. See the log for the reason."
+    }
+  },
+  "services": {
+    "start_session": {
+      "name": "Start parking session",
+      "description": "Starts a street parking session.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Q-Park account. Optional when only one is set up."
+        },
+        "zone_code": {
+          "name": "Zone code",
+          "description": "The zone code from the app, such as 5190. Only works for a zone you parked in before."
+        },
+        "zone_uid": {
+          "name": "Zone id",
+          "description": "The zone id, such as 772.C34 for street zones. Needed for a zone you never parked in."
+        },
+        "zone_country_code": {
+          "name": "Zone country",
+          "description": "Country code of the zone."
+        },
+        "zone_provider": {
+          "name": "Zone provider",
+          "description": "The operator of the zone."
+        },
+        "parking_type": {
+          "name": "Parking type",
+          "description": "Whether the zone has a barrier."
+        },
+        "license_plate": {
+          "name": "License plate",
+          "description": "The plate to park with."
+        },
+        "plate_country_code": {
+          "name": "Plate country",
+          "description": "Country code of the plate."
+        },
+        "payment_setup_id": {
+          "name": "Payment method id",
+          "description": "The id of the payment method saved in the app."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Minutes to park. Use this or the end time."
+        },
+        "end_time": {
+          "name": "End time",
+          "description": "When the session ends. Use this or the duration."
+        }
+      }
+    },
+    "stop_session": {
+      "name": "Stop parking session",
+      "description": "Stops the running session, or all running sessions.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Q-Park account. Optional when only one is set up."
+        },
+        "session_id": {
+          "name": "Session id",
+          "description": "The session to stop. Leave empty to stop all."
+        }
+      }
+    },
+    "set_end_time": {
+      "name": "Change end time",
+      "description": "Changes the planned end of the running session.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Q-Park account. Optional when only one is set up."
+        },
+        "session_id": {
+          "name": "Session id",
+          "description": "The session to change. Leave empty for all."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Minutes from now. Use this or the end time."
+        },
+        "end_time": {
+          "name": "End time",
+          "description": "The new end. Use this or the duration."
+        }
+      }
+    },
+    "find_nearby_zones": {
+      "name": "Find nearby zones",
+      "description": "Returns the parking zones around a device tracker, person, zone or pair of coordinates, closest first. Use the zone code in Start parking session.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Q-Park account. Optional when only one is set up."
+        },
+        "entity_id": {
+          "name": "Tracker",
+          "description": "A device tracker, person or zone to search around."
+        },
+        "latitude": {
+          "name": "Latitude",
+          "description": "Latitude to search around, when no tracker is given."
+        },
+        "longitude": {
+          "name": "Longitude",
+          "description": "Longitude to search around, when no tracker is given."
+        },
+        "radius": {
+          "name": "Radius",
+          "description": "Search radius in metres."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of zones to return."
+        }
+      }
+    },
+    "get_session_history": {
+      "name": "Get parking history",
+      "description": "Returns the ended parking sessions, newest first, with the zone code, plate, price and payment method id of each. Use the zone code and payment method id in Start parking session.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Q-Park account. Optional when only one is set up."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of sessions to return."
+        }
+      }
+    },
+    "start_session_in_zone": {
+      "name": "Start parking in zone",
+      "description": "Starts a street parking session in the zone with this code. The plate, payment method and duration default to the ones saved in the integration options. The zone must be one you parked in before.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Q-Park account. Optional when only one is set up."
+        },
+        "zone_code": {
+          "name": "Zone code",
+          "description": "The zone code from the app, such as 5190."
+        },
+        "license_plate": {
+          "name": "License plate",
+          "description": "The plate to park with. Defaults to the saved one."
+        },
+        "payment_setup_id": {
+          "name": "Payment method id",
+          "description": "The saved payment method. Defaults to the saved one."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Minutes to park. Defaults to the saved duration."
+        },
+        "end_time": {
+          "name": "End time",
+          "description": "When the session ends. Use this or the duration."
+        }
+      }
+    },
+    "refresh_now": {
+      "name": "Refresh now",
+      "description": "Reads the running session and the last session from Q-Park right now, without waiting for the next poll.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "The Q-Park account. Optional when only one is set up."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Start parking button",
+        "description": "The Start parking button parks with these values. Give the zone code from the app or the zone id. A zone code only works for a zone you parked in before. Find ids with the Find nearby zones action and the payment method id with the Get parking history action. Q-Park is read at this interval, give or take up to one minute at random each time. Use the Refresh now action to read at once. Turn automatic reading off to read only when you use Refresh now or start or stop a session.",
+        "data": {
+          "zone_uid": "Zone id (e.g. 772.C34, optional with a zone code)",
+          "zone_country_code": "Zone country",
+          "zone_provider": "Zone provider",
+          "parking_type": "Parking type",
+          "license_plate": "License plate",
+          "plate_country_code": "Plate country",
+          "payment_setup_id": "Payment method id",
+          "duration": "Duration",
+          "zone_code": "Zone code (as in the app, e.g. 5190)",
+          "scan_interval": "Read Q-Park every (minutes)",
+          "auto_refresh": "Read Q-Park automatically"
+        }
+      }
+    }
+  }
+}

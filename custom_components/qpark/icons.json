@@ -1,0 +1,105 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "session_active": {
+        "default": "mdi:parking",
+        "state": {
+          "off": "mdi:parking"
+        }
+      }
+    },
+    "button": {
+      "stop_session": {
+        "default": "mdi:stop-circle-outline"
+      },
+      "start_session": {
+        "default": "mdi:play-circle-outline"
+      }
+    },
+    "sensor": {
+      "session_start": {
+        "default": "mdi:timer-play-outline"
+      },
+      "session_end": {
+        "default": "mdi:timer-stop-outline"
+      },
+      "session_price": {
+        "default": "mdi:cash"
+      },
+      "session_zone": {
+        "default": "mdi:map-marker"
+      },
+      "session_license_plate": {
+        "default": "mdi:car"
+      },
+      "session_address": {
+        "default": "mdi:map-marker-radius"
+      },
+      "session_duration": {
+        "default": "mdi:timer-sand"
+      },
+      "last_session_start": {
+        "default": "mdi:history"
+      },
+      "last_session_end": {
+        "default": "mdi:history"
+      },
+      "last_session_zone": {
+        "default": "mdi:map-marker-check-outline"
+      },
+      "last_session_fee": {
+        "default": "mdi:cash-check"
+      },
+      "last_session_duration": {
+        "default": "mdi:timer-check-outline"
+      },
+      "last_session_address": {
+        "default": "mdi:map-marker-radius-outline"
+      },
+      "last_session_license_plate": {
+        "default": "mdi:car-clock"
+      }
+    },
+    "text": {
+      "zone_code": {
+        "default": "mdi:map-marker-question"
+      }
+    },
+    "number": {
+      "duration": {
+        "default": "mdi:timer-outline"
+      }
+    },
+    "select": {
+      "license_plate": {
+        "default": "mdi:car"
+      },
+      "payment_method": {
+        "default": "mdi:credit-card-outline"
+      }
+    }
+  },
+  "services": {
+    "start_session": {
+      "service": "mdi:play"
+    },
+    "stop_session": {
+      "service": "mdi:stop"
+    },
+    "set_end_time": {
+      "service": "mdi:clock-edit-outline"
+    },
+    "find_nearby_zones": {
+      "service": "mdi:map-search"
+    },
+    "get_session_history": {
+      "service": "mdi:history"
+    },
+    "start_session_in_zone": {
+      "service": "mdi:map-marker-plus"
+    },
+    "refresh_now": {
+      "service": "mdi:refresh"
+    }
+  }
+}

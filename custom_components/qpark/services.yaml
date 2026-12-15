@@ -1,0 +1,210 @@
+start_session:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: qpark
+    zone_code:
+      required: false
+      example: "5190"
+      selector:
+        text:
+    zone_uid:
+      required: false
+      example: "772.C34"
+      selector:
+        text:
+    zone_country_code:
+      required: false
+      default: NL
+      selector:
+        text:
+    zone_provider:
+      required: false
+      default: qpark
+      selector:
+        select:
+          translation_key: zone_provider
+          options:
+            - qpark
+            - npr
+            - bpr
+    parking_type:
+      required: false
+      default: non_barrier
+      selector:
+        select:
+          translation_key: parking_type
+          options:
+            - barrier
+            - non_barrier
+    license_plate:
+      required: true
+      example: AB123C
+      selector:
+        text:
+    plate_country_code:
+      required: false
+      default: NL
+      selector:
+        text:
+    payment_setup_id:
+      required: true
+      selector:
+        text:
+    duration:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+          mode: box
+    end_time:
+      required: false
+      selector:
+        datetime:
+
+stop_session:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: qpark
+    session_id:
+      required: false
+      selector:
+        text:
+
+set_end_time:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: qpark
+    session_id:
+      required: false
+      selector:
+        text:
+    duration:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+          mode: box
+    end_time:
+      required: false
+      selector:
+        datetime:
+
+find_nearby_zones:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: qpark
+    entity_id:
+      required: false
+      selector:
+        entity:
+          domain:
+            - device_tracker
+            - person
+            - zone
+    latitude:
+      required: false
+      selector:
+        number:
+          min: -90
+          max: 90
+          step: any
+          mode: box
+    longitude:
+      required: false
+      selector:
+        number:
+          min: -180
+          max: 180
+          step: any
+          mode: box
+    radius:
+      required: false
+      default: 300
+      selector:
+        number:
+          min: 10
+          max: 5000
+          unit_of_measurement: m
+          mode: box
+    limit:
+      required: false
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 50
+          mode: box
+
+get_session_history:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: qpark
+    limit:
+      required: false
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+
+start_session_in_zone:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: qpark
+    zone_code:
+      required: true
+      example: "5190"
+      selector:
+        text:
+    license_plate:
+      required: false
+      example: AB123C
+      selector:
+        text:
+    payment_setup_id:
+      required: false
+      selector:
+        text:
+    duration:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: min
+          mode: box
+    end_time:
+      required: false
+      selector:
+        datetime:
+
+refresh_now:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: qpark

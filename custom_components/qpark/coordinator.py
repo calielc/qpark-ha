@@ -1,0 +1,239 @@
+"""Data update coordinator for the Q-Park integration."""
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+import logging
+import random
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import (
+    ActiveSession,
+    HistorySession,
+    LicensePlate,
+    ParkingType,
+    PaymentSetup,
+    QParkAuthError,
+    QParkClient,
+    QParkError,
+    SellingPoint,
+    Zone,
+    ZoneProvider,
+)
+from .const import (
+    CONF_AUTO_REFRESH,
+    CONF_DURATION,
+    CONF_LICENSE_PLATE,
+    CONF_PAYMENT_SETUP_ID,
+    CONF_PLATE_COUNTRY_CODE,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_COUNTRY_CODE,
+    DEFAULT_DURATION,
+    DEFAULT_SCAN_INTERVAL_MINUTES,
+    DOMAIN,
+    MIN_SCAN_INTERVAL,
+    SCAN_JITTER_SECONDS,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+type QParkConfigEntry = ConfigEntry[QParkCoordinator]
+
+
+def _default_of[T](items: list[T], key: Callable[[T], str]) -> str | None:
+    """Return the value of the default item, or of the only item."""
+    default = next((item for item in items if getattr(item, "is_default", False)), None)
+    if default is None and len(items) == 1:
+        default = items[0]
+    return key(default) if default is not None else None
+
+
+class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
+    """Poll the running parking sessions of the account."""
+
+    config_entry: QParkConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: QParkConfigEntry, client: QParkClient) -> None:
+        """Set up the coordinator."""
+        self._auto_refresh = entry.options.get(CONF_AUTO_REFRESH, True)
+        self._base_interval = timedelta(minutes=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_MINUTES))
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=self._base_interval if self._auto_refresh else None,
+        )
+        self.client = client
+        self._addresses: dict[tuple[str, str], str | None] = {}
+        self.last_session: HistorySession | None = None
+        self._history_for: frozenset[str] | None = None
+        self.plates: list[LicensePlate] = []  # the plates and payment methods to choose from
+        self.payment_setups: list[PaymentSetup] = []
+        self._choices_loaded = False
+        self.zone_code = ""  # typed into the zone code text box; the Start parking button parks there
+        # Typed into the entities of the device; empty means: use the options, and then the last session.
+        self.typed_plate = ""
+        self.typed_payment = ""
+        self.typed_duration: float | None = None
+
+    async def async_resolve_zone(
+        self,
+        *,
+        zone_uid: str | None,
+        zone_code: str | None,
+        country_code: str,
+        provider: ZoneProvider,
+        parking_type: ParkingType,
+    ) -> Zone:
+        """Return the zone to park in, from its internal id (772.C34) and/or its public code (5190).
+
+        With only a code, the zone must be one the account parked in before; its details come from the history.
+        """
+        if zone_uid:
+            selling_point = SellingPoint(public_id=zone_code) if zone_code else None
+            return Zone(
+                country_code=country_code.upper(),
+                uid=zone_uid,
+                provider=provider,
+                parking_type=parking_type,
+                selling_point=selling_point,
+            )
+        if not zone_code:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="zone_required")
+        try:
+            known = await self.client.async_find_known_zone(zone_code)
+        except QParkError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="history_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        if known is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="zone_code_unknown",
+                translation_placeholders={"code": zone_code},
+            )
+        return known
+
+    async def async_start_session(
+        self, *, zone: Zone, license_plate: str, plate_country_code: str, payment_setup_id: str, end: datetime
+    ) -> None:
+        """Start a session, report a failure as a Home Assistant error and refresh."""
+        try:
+            await self.client.async_start_session(
+                zone=zone,
+                license_plate=license_plate.upper().replace("-", ""),
+                plate_country_code=plate_country_code.upper(),
+                payment_setup_id=payment_setup_id,
+                end=end,
+            )
+        except QParkError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="start_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        await self.async_request_refresh()
+
+    def start_defaults(self) -> tuple[str | None, str, str | None]:
+        """Return the plate, its country and the payment method to park with.
+
+        What is chosen in the entities wins, then what is saved in the options, then the last session's, then the
+        default of the account.
+        """
+        options = self.config_entry.options
+        last = self.last_session
+        plate = (
+            self.typed_plate
+            or options.get(CONF_LICENSE_PLATE)
+            or (last.license_plate if last else None)
+            or _default_of(self.plates, lambda item: item.value)
+        )
+        payment = (
+            self.typed_payment
+            or options.get(CONF_PAYMENT_SETUP_ID)
+            or (last.payment_setup_id if last else None)
+            or _default_of(self.payment_setups, lambda item: item.id)
+        )
+        return plate, options.get(CONF_PLATE_COUNTRY_CODE, DEFAULT_COUNTRY_CODE), payment
+
+    def start_duration(self) -> float:
+        """Return the minutes to park for: the number entity, else the options, else the default."""
+        if self.typed_duration is not None:
+            return self.typed_duration
+        return float(self.config_entry.options.get(CONF_DURATION, DEFAULT_DURATION))
+
+    async def async_refresh_now(self) -> None:
+        """Read the running session and the last session right now, and fail loudly when that does not work."""
+        self._history_for = None
+        self._choices_loaded = False
+        await self.async_refresh()
+        if not self.last_update_success:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="refresh_failed")
+
+    def address_of(self, session: ActiveSession | HistorySession) -> str | None:
+        """Return the street address of the zone of a session, once it is known."""
+        return self._addresses.get((session.zone_country_code or "", session.zone_uid or ""))
+
+    async def _async_update_data(self) -> list[ActiveSession]:
+        """Fetch the running sessions and the addresses of their zones."""
+        if self._auto_refresh:
+            # A new random offset for every read, so many installations do not all call Q-Park at the same moment.
+            offset = timedelta(seconds=random.uniform(-SCAN_JITTER_SECONDS, SCAN_JITTER_SECONDS))
+            self.update_interval = max(MIN_SCAN_INTERVAL, self._base_interval + offset)
+        try:
+            sessions = await self.client.async_get_active_sessions()
+        except QParkAuthError as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except QParkError as err:
+            raise UpdateFailed(f"Error talking to Q-Park: {err}") from err
+        for session in sessions:
+            await self._async_load_address(session)
+        await self._async_load_last_session(frozenset(session.id for session in sessions))
+        await self._async_load_choices()
+        return sessions
+
+    async def _async_load_choices(self) -> None:
+        """Read the registered plates and the payment methods once, and again on Refresh now."""
+        if self._choices_loaded:
+            return
+        try:
+            plates = await self.client.async_get_license_plates()
+            setups = await self.client.async_get_payment_setups()
+        except QParkError as err:
+            _LOGGER.debug("No plates or payment methods: %s", err)
+            return
+        self.plates, self.payment_setups = plates, setups
+        self._choices_loaded = True
+
+    async def _async_load_last_session(self, running: frozenset[str]) -> None:
+        """Look up the last ended session when the first poll runs or a session starts or ends."""
+        if running == self._history_for:
+            return
+        try:
+            history = await self.client.async_get_session_history()
+        except QParkError as err:
+            _LOGGER.debug("No session history: %s", err)
+            return
+        self._history_for = running
+        ended = [(item.end, item) for item in history if item.end is not None]
+        self.last_session = max(ended, key=lambda pair: pair[0])[1] if ended else None
+        if self.last_session is not None:
+            await self._async_load_address(self.last_session)
+
+    async def _async_load_address(self, session: ActiveSession | HistorySession) -> None:
+        """Look up the address of a zone once; a failed lookup must not break the session sensors."""
+        if not session.zone_country_code or not session.zone_uid:
+            return
+        key = (session.zone_country_code, session.zone_uid)
+        if key in self._addresses:
+            return
+        try:
+            self._addresses[key] = await self.client.async_get_zone_address(*key)
+        except QParkError as err:
+            _LOGGER.debug("No address for zone %s: %s", key, err)
