@@ -68,4 +68,6 @@ regexes = [
   '''NL00BANK[0-9]+''',
   '''"password": "secret-pass"''',
   '''"password": "Password"''',
+  # Made-up API keys of tests/test_find_api_key.py (not the key of the Q-Park app).
+  '''(?i)(0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210|aaaaaaaabbbbbbbbccccccccdddddddd)''',
 ]
