@@ -203,3 +203,12 @@ async def test_reauth_shows_login_errors(hass: HomeAssistant, entry: MockConfigE
 
     assert result["step_id"] == "reauth_confirm"
     assert result["errors"] == {"base": "invalid_auth"}
+
+
+async def test_the_setup_form_links_to_the_readme(hass: HomeAssistant) -> None:
+    # Act
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+
+    # Assert: the text of the form tells where to find the API key.
+    assert result["step_id"] == "user"
+    assert result["description_placeholders"] == {"readme_url": "https://github.com/calielc/qpark-ha#setup"}
