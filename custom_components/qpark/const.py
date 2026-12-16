@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 DOMAIN = "qpark"
+README_URL = "https://github.com/calielc/qpark-ha#setup"
 
 CONF_API_KEY = "api_key"
 CONF_ACCESS_TOKEN = "access_token"

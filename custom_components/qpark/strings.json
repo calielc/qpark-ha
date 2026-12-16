@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Q-Park",
-        "description": "Log in with your Q-Park account. The e-mail address and password are sent to Q-Park once to log in and are not stored. Home Assistant keeps only the login tokens. The API key is the key of the Q-Park app. The README on https://github.com/calielc/qpark-ha#setup tells how to find it with a helper script.",
+        "description": "Log in with your Q-Park account. The e-mail address and password are sent to Q-Park once to log in and are not stored. Home Assistant keeps only the login tokens. The API key is the key of the Q-Park app. The README ({readme_url}) tells how to find it with a helper script.",
         "data": {
           "api_key": "API key",
           "username": "E-mail address",
