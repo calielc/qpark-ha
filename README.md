@@ -33,7 +33,13 @@ To install without HACS, copy `custom_components/qpark` into the `custom_compone
 
 Setup asks for two things.
 
-1. **The API key of the Q-Park app.** The Q-Park app sends one API Management subscription key (header `Ocp-Apim-Subscription-Key`) with every request. It is the same for every user and ships inside the app, so this repository does not include it. Read it from your own copy of the app, for example from the network traffic of your phone with an intercepting proxy, or from the app package.
+1. **The API key of the Q-Park app.** The Q-Park app sends one API Management subscription key (header `Ocp-Apim-Subscription-Key`) with every request. It is the same for every user and ships inside the app, so this repository does not include it. Read it from your own copy of the app with the helper script:
+
+   1. Get the package of the Q-Park Android app as an `.xapk` or `.apk` file, for example with an app that exports the apps on your phone.
+   2. Install Python 3.14 or newer and download [`scripts/find_api_key.py`](scripts/find_api_key.py) from this repository.
+   3. Run `python find_api_key.py path/to/qpark.xapk`. The script prints the key, and copying the output into the setup dialog is all that is left to do. It only reads the file you give it and never contacts Q-Park. If it prints more than one key, try each one.
+
+   The key sits in a compressed part of the app, so searching the package for text does not find it. The script unpacks that part first. The key of the test and acceptance servers in the same package is not used.
 2. **Your Q-Park e-mail address and password.** Enter them in the same dialog. Home Assistant sends them to the Q-Park login once, the same way the app does, and gets login tokens back.
 
 Home Assistant keeps a refresh token and never stores your password, and renews the access token by itself. If Q-Park rejects the refresh token, Home Assistant asks you to log in again. To log out, delete the integration. That removes the stored tokens from Home Assistant. The integration does not revoke the token at Q-Park, so log out of the app's account there too if you need that.

@@ -49,6 +49,7 @@ from .const import (
     DEFAULT_DURATION,
     DEFAULT_SCAN_INTERVAL_MINUTES,
     DOMAIN,
+    README_URL,
 )
 from .services import PARKING_TYPES, PROVIDERS
 
@@ -137,6 +138,7 @@ class QParkConfigFlow(ConfigFlow, domain=DOMAIN):
                 schema, {CONF_API_KEY: self._api_key, CONF_USERNAME: (user_input or {}).get(CONF_USERNAME)}
             ),
             errors=errors,
+            description_placeholders={"readme_url": README_URL},
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
