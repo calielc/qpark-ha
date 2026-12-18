@@ -1,0 +1,29 @@
+name: Dependabot auto-merge
+
+# Dependabot minor and patch updates merge by themselves once every required check passes.
+# Major updates are left for a person to review.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  automerge:
+    name: automerge
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      # The pip group holds only minor and patch updates, so a major update always arrives in its own pull request.
+      - if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          # The token belongs to the repository owner, who can bypass the review rule. GITHUB_TOKEN cannot.
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN }}
+        run: gh pr merge --auto --squash "${PR_URL}"
