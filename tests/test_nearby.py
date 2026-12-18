@@ -1379,8 +1379,8 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
     codes = [zone["zone_code"] for zone in state.attributes["zones"][:5]]
     assert len(codes) == 5
     assert len(set(codes)) == 5
-    assert options[2] == "1111 Street 1111"
-    assert [option.split(" ")[0] for option in options] == codes
+    assert options[2] == "1111 - Street 1111"
+    assert [option.split(" - ")[0] for option in options] == codes
     assert state.attributes["zones"][2]["measured_from"] == "me"
     assert state.attributes["zones"][2]["distance"] == 56
     assert codes[:3] == ["4444", "5555", "1111"]  # 1111 is listed once, at its distance from the closer point
@@ -1469,7 +1469,7 @@ async def test_a_zone_farther_than_200_metres_is_listed_but_not_selected(
 
     # Assert: it is on the list with its distance, but the zone code box stays as it was.
     state = hass.states.get("select.q_park_nearby_zone")
-    assert state.attributes["options"] == ["8888 Street 8888"]
+    assert state.attributes["options"] == ["8888 - Street 8888"]
     assert state.attributes["zones"][0]["distance"] > 200
     assert state.state == "unknown"
     assert hass.states.get("text.q_park_zone_code").state == ""
@@ -1479,7 +1479,7 @@ async def test_a_zone_farther_than_200_metres_is_listed_but_not_selected(
     await hass.services.async_call(
         "select",
         "select_option",
-        {"entity_id": "select.q_park_nearby_zone", "option": "8888 Street 8888"},
+        {"entity_id": "select.q_park_nearby_zone", "option": "8888 - Street 8888"},
         blocking=True,
     )
 
@@ -1545,7 +1545,7 @@ async def test_the_closest_selling_point_of_a_zone_gives_the_code_with_its_addre
 
     # Assert
     state = hass.states.get("select.q_park_nearby_zone")
-    assert state.state == "5127 Gagelstraat 6"
+    assert state.state == "5127 - Centrum - uurtarief A"
     assert state.attributes["address"] == "Gagelstraat 6"
     assert state.attributes["city"] == "Eindhoven"
     assert [zone["zone_code"] for zone in state.attributes["zones"]] == ["5127", "5112"]

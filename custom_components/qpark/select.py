@@ -108,11 +108,11 @@ class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
         super().__init__(coordinator, "nearby_zone")
 
     def _labels(self) -> dict[str, NearbyZone]:
-        """Return a label per found zone: the code and the address (or the name), such as "5190 Stationsplein 1"."""
+        """Return a label per found zone: "<zone code> - <zone name>", the address when a zone has no name."""
         labels: dict[str, NearbyZone] = {}
         for zone, _distance, _source in self.coordinator.nearby_zones:
-            where = zone.address or zone.name or zone.city
-            labels[f"{zone.code} {where}" if where else str(zone.code)] = zone
+            where = zone.name or zone.address or zone.city
+            labels[f"{zone.code} - {where}" if where else str(zone.code)] = zone
         return labels
 
     @property
