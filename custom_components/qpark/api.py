@@ -153,6 +153,8 @@ class ActiveSession:
     zone_uid: str | None = None
     zone_name: str | None = None
     zone_code: str | None = None
+    zone_address: str | None = None
+    zone_city: str | None = None
     license_plate: str | None = None
     price: float | None = None
     currency: str | None = None
@@ -170,6 +172,7 @@ class ActiveSession:
         price = _lower_keys(item.get("estimatedprice"))
         amount = price.get("totalamount")
         selling_point = SellingPoint.from_api(zone.get("sellingpoint"))
+        city, address = _split_point_name(selling_point.name if selling_point else None)
         return cls(
             id=str(item.get("id", "")),
             start=_parse_datetime(item.get("sessionstartutc")),
@@ -179,6 +182,8 @@ class ActiveSession:
             zone_uid=_text(zone.get("uid")),
             zone_name=_text(zone.get("name") or zone.get("description")),
             zone_code=_text(zone.get("publicid")) or (selling_point.public_id if selling_point else None),
+            zone_address=address,
+            zone_city=city,
             license_plate=_text(device.get("value")),
             price=float(amount) if isinstance(amount, int | float) else None,
             currency=_text(price.get("currency")),
@@ -267,9 +272,13 @@ class NearbyZone:
 
 
 def _split_point_name(name: str | None) -> tuple[str | None, str | None]:
-    """Split a selling point name such as "Utrecht - Keizerstraat 33BIS" into the city and the address."""
-    if not name or " - " not in name:
+    """Split a selling point name such as "Utrecht - Keizerstraat 33BIS" into the city and the address.
+
+    A name without a dash is only the city."""
+    if not name:
         return None, None
+    if " - " not in name:
+        return _text(name), None  # older sessions name only the city
     city, address = name.split(" - ", 1)
     return _text(city), _text(address)
 
@@ -286,6 +295,8 @@ class HistorySession:
     zone_name: str | None = None
     zone_provider: ZoneProvider = ZoneProvider.UNKNOWN
     zone_code: str | None = None
+    zone_address: str | None = None
+    zone_city: str | None = None
     zone: Zone | None = None
     license_plate: str | None = None
     price: float | None = None
@@ -305,6 +316,7 @@ class HistorySession:
         uid = _text(zone.get("uid"))
         provider = _provider(zone.get("provider"))
         selling_point = SellingPoint.from_api(zone.get("sellingpoint"))
+        city, address = _split_point_name(selling_point.name if selling_point else None)
         return cls(
             id=str(item.get("id", "")),
             start=_parse_datetime(item.get("sessionstartutc")),
@@ -314,6 +326,8 @@ class HistorySession:
             zone_name=_text(zone.get("name")),
             zone_provider=provider,
             zone_code=_text(zone.get("publicid")) or (selling_point.public_id if selling_point else None),
+            zone_address=address,
+            zone_city=city,
             zone=(
                 Zone(
                     country_code=country,

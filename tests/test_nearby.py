@@ -1517,7 +1517,7 @@ REAL_SHAPE_ZONE = {
 def test_every_selling_point_of_a_street_zone_is_its_own_zone_with_city_and_address() -> None:
     # Act
     zones = NearbyZone.from_external_points(REAL_SHAPE_ZONE)
-    odd = NearbyZone.from_external_points({"id": "9.1", "sellingPoints": [{"publicId": "1", "name": "No dash"}]})
+    odd = NearbyZone.from_external_points({"id": "9.1", "sellingPoints": [{"publicId": "1", "name": "Eindhoven"}]})
 
     # Assert
     assert [(zone.code, zone.uid, zone.address, zone.city) for zone in zones] == [
@@ -1527,7 +1527,7 @@ def test_every_selling_point_of_a_street_zone_is_its_own_zone_with_city_and_addr
     assert zones[1].name == "Centrum - uurtarief A"
     assert (zones[1].latitude, zones[1].longitude) == (51.4410, 5.4712)
     assert NearbyZone.from_external(REAL_SHAPE_ZONE).code == "5112"
-    assert (odd[0].address, odd[0].city) == (None, None)
+    assert (odd[0].address, odd[0].city) == (None, "Eindhoven")
 
 
 async def test_the_closest_selling_point_of_a_zone_gives_the_code_with_its_address(
@@ -1551,3 +1551,36 @@ async def test_the_closest_selling_point_of_a_zone_gives_the_code_with_its_addre
     assert state.attributes["city"] == "Eindhoven"
     assert [zone["zone_code"] for zone in state.attributes["zones"]] == ["5127", "5112"]
     assert hass.states.get("text.q_park_zone_code").state == "5127"
+
+
+HISTORY_ZONE = {
+    "uid": "772.C34",
+    "countryCode": "nl",
+    "name": "Rest Eindhoven - WoenselXL",
+    "publicId": "5190",
+    "sellingPoint": {"publicId": "5190", "name": "Eindhoven - Winkelcentrum Woensel 290 A"},
+}
+
+
+async def test_the_zone_code_sensors_carry_the_address_and_city_the_session_names(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: both the running and the ended session name their street in the selling point.
+    ended = {**ENDED_SESSION, "Zone": HISTORY_ZONE}
+    running = {**ACTIVE_SESSION, "Zone": {**HISTORY_ZONE, "Name": "Rest Eindhoven - WoenselXL"}}
+    aioclient_mock.get(HISTORY_URL, json={"Result": [ended]})
+    aioclient_mock.get(ACTIVE_URL, json={"Result": [running]})
+    aioclient_mock.get(PLATES_URL, json={"Result": []})
+    aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
+    entry.add_to_hass(hass)
+
+    # Act
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Assert: no zone lookup was needed.
+    for sensor in ("active", "previous"):
+        attributes = hass.states.get(f"sensor.q_park_{sensor}_session_zone_code").attributes
+        assert attributes["address"] == "Winkelcentrum Woensel 290 A"
+        assert attributes["city"] == "Eindhoven"
+    assert not [call for call in aioclient_mock.mock_calls if "facilities" in str(call[1])]

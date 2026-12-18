@@ -307,8 +307,8 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
 
     async def _async_load_address(self, session: ActiveSession | HistorySession) -> None:
         """Look up the address of a zone once; a failed lookup must not break the session sensors."""
-        if not session.zone_country_code or not session.zone_uid:
-            return
+        if session.zone_address or not session.zone_country_code or not session.zone_uid:
+            return  # the session names its own address, or the zone cannot be looked up
         key = (session.zone_country_code, session.zone_uid)
         if key in self._addresses:
             return

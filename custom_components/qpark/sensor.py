@@ -77,7 +77,8 @@ SENSORS = (
         attributes_fn=lambda coordinator, item: {
             "zone_name": item.zone_name,
             "zone_uid": item.zone_uid,
-            "address": coordinator.address_of(item),
+            "address": item.zone_address or coordinator.address_of(item),
+            "city": item.zone_city,
             "license_plate": item.license_plate,
             "session_end": _iso(item.end or item.allowed_until),
         },
@@ -122,7 +123,8 @@ LAST_SESSION_SENSORS = (
         attributes_fn=lambda coordinator, item: {
             "zone_name": item.zone_name,
             "zone_uid": item.zone_uid,
-            "address": coordinator.address_of(item),
+            "address": item.zone_address or coordinator.address_of(item),
+            "city": item.zone_city,
             "license_plate": item.license_plate,
             "session_end": _iso(item.end),
         },
