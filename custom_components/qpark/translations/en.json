@@ -66,6 +66,9 @@
       "session_license_plate": {
         "name": "Active session license plate"
       },
+      "session_zone_code": {
+        "name": "Active session zone code"
+      },
       "session_address": {
         "name": "Active session address"
       },
@@ -86,6 +89,9 @@
       },
       "last_session_duration": {
         "name": "Previous session duration"
+      },
+      "last_session_zone_code": {
+        "name": "Previous session zone code"
       },
       "last_session_address": {
         "name": "Previous session address"

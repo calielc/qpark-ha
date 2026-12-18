@@ -9,8 +9,8 @@ A Home Assistant custom integration that shows whether you have a running Q-Park
 | Active session | Binary sensor (running) | On while at least one session is running |
 | Active session start / end / duration | Sensor (timestamp, timestamp, minutes) | When the active session started, when it is planned to end, and how long it has run. The duration updates with each poll |
 | Active session estimated price | Sensor (monetary) | The estimated price of the active session |
-| Active session zone / address / license plate | Sensor | The zone, its street address and the plate of the active session |
-| Previous session start / end / duration / zone / address / license plate / fee | Sensor | The same for the session that ended last. The fee is the price Q-Park charged, in its currency. Read again when a session starts or ends |
+| Active session zone / zone code / address / license plate | Sensor | The zone, its code (for example `5190`), its street address and the plate of the active session. The code comes from Q-Park, or from your history or a zone search when Q-Park does not send it |
+| Previous session start / end / duration / zone / zone code / address / license plate / fee | Sensor | The same for the session that ended last. The fee is the price Q-Park charged, in its currency. Read again when a session starts or ends |
 | Zone code | Text | Type the code of the zone here (for example `5190`). The Start parking button parks in this zone. Leave it empty to use the zone saved in the options |
 | License plate | Select (control) | The plate to park with, chosen from the plates registered in your Q-Park account. Automatic means the plate saved in the options, then the plate of your last session, then the default plate of the account. The `in_use` attribute shows which one is used |
 | Payment method | Select (control) | The payment method to pay with, chosen from the active ones in your account (shown as the kind and the last four characters). Automatic works the same way as for the plate |

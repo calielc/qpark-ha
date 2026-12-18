@@ -78,6 +78,7 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         )
         self.client = client
         self._addresses: dict[tuple[str, str], str | None] = {}
+        self._zone_codes: dict[tuple[str, str], str] = {}  # (country, zone id) -> the code on the signs
         self.last_session: HistorySession | None = None
         self._history_for: frozenset[str] | None = None
         self.plates: list[LicensePlate] = []  # the plates and payment methods to choose from
@@ -190,6 +191,7 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
     def select_zone(self, zone: NearbyZone) -> None:
         """Park in this zone: put its code in the zone code box and keep the zone for the Start parking button."""
         self.found_zone = zone
+        self._remember_zone_code(zone.country_code, zone.uid, zone.code)
         self.zone_code = str(zone.code)
         self.async_update_listeners()
 
@@ -238,6 +240,16 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         """Return the street address of the zone of a session, once it is known."""
         return self._addresses.get((session.zone_country_code or "", session.zone_uid or ""))
 
+    def zone_code_of(self, session: ActiveSession | HistorySession) -> str | None:
+        """Return the code of the zone of a session: its own, else one learned from the history or a zone search."""
+        if session.zone_code:
+            return session.zone_code
+        return self._zone_codes.get(((session.zone_country_code or "").upper(), session.zone_uid or ""))
+
+    def _remember_zone_code(self, country_code: str | None, uid: str | None, code: str | None) -> None:
+        if country_code and uid and code:
+            self._zone_codes[(country_code.upper(), uid)] = code
+
     async def _async_update_data(self) -> list[ActiveSession]:
         """Fetch the running sessions and the addresses of their zones."""
         if self._auto_refresh:
@@ -279,6 +291,8 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             _LOGGER.debug("No session history: %s", err)
             return
         self._history_for = running
+        for item in history:
+            self._remember_zone_code(item.zone_country_code, item.zone_uid, item.zone_code)
         ended = [(item.end, item) for item in history if item.end is not None]
         self.last_session = max(ended, key=lambda pair: pair[0])[1] if ended else None
         if self.last_session is not None:

@@ -1399,3 +1399,45 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
     # Assert
     assert hass.states.get("text.q_park_zone_code").state == codes[2]
     assert entry.runtime_data.found_zone.uid == f"uid-{codes[2]}"
+
+
+ENDED_SESSION = {
+    "Id": "ended-1",
+    "SessionStartUTC": "2099-12-14T10:00:00",
+    "SessionEndUTC": "2099-12-14T11:00:00",
+    "Zone": {"CountryCode": "nl", "UID": "7011", "Provider": 1, "SellingPoint": {"PublicId": "5190"}},
+}
+
+
+async def test_the_previous_and_active_session_show_the_zone_code_from_the_history(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: Q-Park sends no code for the running session, only the zone id the history knows.
+    aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED_SESSION]})
+    entry.add_to_hass(hass)
+    aioclient_mock.get(ACTIVE_URL, json={"Result": [ACTIVE_SESSION]})
+    aioclient_mock.get(ZONE_URL, json={"Result": OWN_ZONE})
+    aioclient_mock.get(PLATES_URL, json={"Result": []})
+    aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
+
+    # Act
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Assert
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").state == "5190"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").state == "5190"
+
+
+async def test_the_active_session_zone_code_comes_from_q_park_when_it_sends_one(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    session = {**ACTIVE_SESSION, "Zone": {**ACTIVE_SESSION["Zone"], "SellingPoint": {"PublicId": "6000"}}}
+
+    # Act
+    await _setup(hass, entry, aioclient_mock, [session])
+
+    # Assert: the code of the running session is its own, and nothing ended yet.
+    assert hass.states.get("sensor.q_park_active_session_zone_code").state == "6000"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").state == "unknown"

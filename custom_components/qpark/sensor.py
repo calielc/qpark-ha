@@ -62,6 +62,11 @@ SENSORS = (
         value_fn=lambda _, item: item.zone_name or item.zone_uid,
     ),
     QParkSensorDescription(
+        key="session_zone_code",
+        translation_key="session_zone_code",
+        value_fn=lambda coordinator, item: coordinator.zone_code_of(item),
+    ),
+    QParkSensorDescription(
         key="session_address",
         translation_key="session_address",
         value_fn=lambda coordinator, item: coordinator.address_of(item),
@@ -106,6 +111,11 @@ LAST_SESSION_SENSORS = (
         key="last_session_zone",
         translation_key="last_session_zone",
         value_fn=lambda _, item: item.zone_name or item.zone_uid,
+    ),
+    QParkLastSessionDescription(
+        key="last_session_zone_code",
+        translation_key="last_session_zone_code",
+        value_fn=lambda coordinator, item: coordinator.zone_code_of(item),
     ),
     QParkLastSessionDescription(
         key="last_session_address",

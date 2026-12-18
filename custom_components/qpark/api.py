@@ -152,6 +152,7 @@ class ActiveSession:
     zone_country_code: str | None = None
     zone_uid: str | None = None
     zone_name: str | None = None
+    zone_code: str | None = None
     license_plate: str | None = None
     price: float | None = None
     currency: str | None = None
@@ -168,6 +169,7 @@ class ActiveSession:
         device = _lower_keys(item.get("entryaccessdevice"))
         price = _lower_keys(item.get("estimatedprice"))
         amount = price.get("totalamount")
+        selling_point = SellingPoint.from_api(zone.get("sellingpoint"))
         return cls(
             id=str(item.get("id", "")),
             start=_parse_datetime(item.get("sessionstartutc")),
@@ -176,6 +178,7 @@ class ActiveSession:
             zone_country_code=_text(zone.get("countrycode")),
             zone_uid=_text(zone.get("uid")),
             zone_name=_text(zone.get("name") or zone.get("description")),
+            zone_code=_text(zone.get("publicid")) or (selling_point.public_id if selling_point else None),
             license_plate=_text(device.get("value")),
             price=float(amount) if isinstance(amount, int | float) else None,
             currency=_text(price.get("currency")),

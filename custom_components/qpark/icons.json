@@ -35,6 +35,9 @@
       "session_zone": {
         "default": "mdi:map-marker"
       },
+      "session_zone_code": {
+        "default": "mdi:numeric"
+      },
       "session_license_plate": {
         "default": "mdi:car"
       },
@@ -61,6 +64,9 @@
       },
       "last_session_address": {
         "default": "mdi:map-marker-radius-outline"
+      },
+      "last_session_zone_code": {
+        "default": "mdi:numeric"
       },
       "last_session_license_plate": {
         "default": "mdi:car-clock"
