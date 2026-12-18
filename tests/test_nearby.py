@@ -1217,13 +1217,15 @@ async def test_the_refresh_button_reads_q_park_now(
     aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
 
     # Act
-    await hass.services.async_call("button", "press", {"entity_id": "button.q_park_refresh_now"}, blocking=True)
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.q_park_refresh_active_session"}, blocking=True
+    )
 
     # Assert
     assert hass.states.get("binary_sensor.q_park_active_session").state == "on"
 
 
-FIND_QUERY = "latitude=52.09&longitude=5.12&radiusInMeter=500&limit=20"
+FIND_QUERY = "latitude=52.09&longitude=5.12&radiusInMeter=100&limit=20"
 
 
 def _mock_zones(aioclient_mock: AiohttpClientMocker) -> None:
@@ -1357,7 +1359,7 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
     car_zones += [_street_zone("6666", 52.1010), _street_zone("7777", 52.1020)]
     aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": []})
     aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": person_zones})
-    car_query = "latitude=52.1&longitude=5.12&radiusInMeter=500&limit=20"
+    car_query = "latitude=52.1&longitude=5.12&radiusInMeter=100&limit=20"
     aioclient_mock.get(f"{OWN_URL}?{car_query}&language=en", json={"Result": []})
     aioclient_mock.get(f"{EXTERNAL_URL}?{car_query}", json={"Result": car_zones})
     hass.states.async_set("device_tracker.car", "not_home", {"latitude": 52.1, "longitude": 5.12})
@@ -1376,17 +1378,25 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
     # Assert: five distinct codes, closest first, and the closest is already chosen.
     state = hass.states.get("select.q_park_nearby_zone")
     options = state.attributes["options"]
-    codes = [state.attributes["codes"][option] for option in options]
+    codes = [zone["zone_code"] for zone in state.attributes["zones"]]
     assert len(codes) == 5
     assert len(set(codes)) == 5
-    assert options[0].endswith("from the car")
-    assert options[2] == "1111 | Street 1111 | 56 m from me"
-    assert [option.split(" | ")[0] for option in options] == codes
+    assert options[2] == "1111 Street 1111"
+    assert [option.split(" ")[0] for option in options] == codes
+    assert state.attributes["zones"][2]["measured_from"] == "me"
+    assert state.attributes["zones"][2]["distance"] == 56
     assert codes[:3] == ["4444", "5555", "1111"]  # 1111 is listed once, at its distance from the closer point
     assert "3333" not in codes
     assert "7777" not in codes
     assert state.state == options[0]
     assert hass.states.get("text.q_park_zone_code").state == "4444"
+    assert state.attributes["zone_code"] == "4444"
+    assert state.attributes["zone_name"] == "Street 4444"
+    assert state.attributes["measured_from"] == "the car"
+    assert state.attributes["distance"] == round(state.attributes["zones"][0]["distance"])
+    assert state.attributes["zone_uid"] == "uid-4444"
+    assert state.attributes["zone_provider"] == "npr"
+    assert [zone["zone_code"] for zone in state.attributes["zones"]] == codes
 
     # Act: choose another zone from the list.
     await hass.services.async_call(
@@ -1398,6 +1408,7 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
 
     # Assert
     assert hass.states.get("text.q_park_zone_code").state == codes[2]
+    assert hass.states.get("select.q_park_nearby_zone").attributes["zone_code"] == codes[2]
     assert entry.runtime_data.found_zone.uid == f"uid-{codes[2]}"
 
 

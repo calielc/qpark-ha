@@ -44,7 +44,7 @@
         "name": "Start parking"
       },
       "refresh_now": {
-        "name": "Refresh now"
+        "name": "Refresh active session"
       },
       "find_nearest_zone": {
         "name": "Find nearest zone"

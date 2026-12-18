@@ -43,7 +43,7 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-SEARCH_RADIUS = 500  # metres around the car and the person
+SEARCH_RADIUS = 100  # metres around the car and the person
 SEARCH_LIMIT = 20  # zones asked per point
 SEARCH_COUNT = 5  # zones kept in the Nearby zone select
 START_SETTLE_SECONDS = 4  # Q-Park lists a new session a few seconds after the start call
@@ -269,7 +269,7 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         return sessions
 
     async def _async_load_choices(self) -> None:
-        """Read the registered plates and the payment methods once, and again on Refresh now."""
+        """Read the registered plates and the payment methods once, and again on Refresh active session."""
         if self._choices_loaded:
             return
         try:

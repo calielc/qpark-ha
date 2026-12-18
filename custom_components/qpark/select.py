@@ -1,6 +1,7 @@
 """Selectors for the plate and the payment method the Start parking button uses."""
 
 from collections.abc import Callable
+from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
@@ -14,7 +15,6 @@ from .entity import QParkEntity
 PARALLEL_UPDATES = 0
 
 AUTOMATIC = "Automatic"  # the saved or last-session value; a dynamic list cannot be translated
-LABEL_SEPARATOR = " | "  # splits the Nearby zone label: the code, the name and the distance
 PERSON_WHO_PRESSES = "Person who presses"  # no car tracker: search around the user who presses the button
 
 
@@ -82,6 +82,22 @@ class QParkCarTrackerSelect(QParkEntity, SelectEntity, RestoreEntity):
         self.coordinator.async_update_listeners()
 
 
+def _describe(zone: NearbyZone, distance: int, source: str) -> dict[str, Any]:
+    """Return the details of a found zone as attributes."""
+    return {
+        "zone_code": zone.code,
+        "zone_name": zone.name,
+        "address": zone.address,
+        "city": zone.city,
+        "distance": distance,
+        "measured_from": source,
+        "zone_uid": zone.uid,
+        "zone_provider": zone.provider.name.lower(),
+        "latitude": zone.latitude,
+        "longitude": zone.longitude,
+    }
+
+
 class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
     """The closest zones the Find nearest zone button found; choosing one parks in it."""
 
@@ -92,12 +108,11 @@ class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
         super().__init__(coordinator, "nearby_zone")
 
     def _labels(self) -> dict[str, NearbyZone]:
-        """Return a label per found zone: "code | name | distance from the car", split on " | " to get the code."""
+        """Return a label per found zone: the code and the address (or the name), such as "5190 Stationsplein 1"."""
         labels: dict[str, NearbyZone] = {}
-        for zone, distance, source in self.coordinator.nearby_zones:
-            where = (zone.name or zone.address or "").replace("|", "/")
-            parts = [str(zone.code), where, f"{distance} m from {source.replace('|', '/')}"]
-            labels[LABEL_SEPARATOR.join(part for part in parts if part)] = zone
+        for zone, _distance, _source in self.coordinator.nearby_zones:
+            where = zone.address or zone.name or zone.city
+            labels[f"{zone.code} {where}" if where else str(zone.code)] = zone
         return labels
 
     @property
@@ -111,9 +126,11 @@ class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
         return next((label for label, zone in self._labels().items() if zone.code == self.coordinator.zone_code), None)
 
     @property
-    def extra_state_attributes(self) -> dict[str, dict[str, str | None]]:
-        """Show the zone code behind each label."""
-        return {"codes": {label: zone.code for label, zone in self._labels().items()}}
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Show the chosen zone and every zone found, with distance and where it is measured from."""
+        zones = [_describe(*item) for item in self.coordinator.nearby_zones]
+        chosen = next((zone for zone in zones if zone["zone_code"] == self.coordinator.zone_code), {})
+        return {**chosen, "zones": zones}
 
     async def async_select_option(self, option: str) -> None:
         """Park in the chosen zone: its code goes into the zone code box."""
