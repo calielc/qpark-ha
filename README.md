@@ -7,10 +7,9 @@ A Home Assistant custom integration that shows whether you have a running Q-Park
 | Entity | Type | Meaning |
 | --- | --- | --- |
 | Active session | Binary sensor (running) | On while at least one session is running |
-| Active session start / end / duration | Sensor (timestamp, timestamp, minutes) | When the active session started, when it is planned to end, and how long it has run. The duration updates with each poll |
-| Active session estimated price | Sensor (monetary) | The estimated price of the active session |
-| Active session zone / zone code / address / license plate | Sensor | The zone, its code (for example `5190`), its street address and the plate of the active session. The code comes from Q-Park, or from your history or a zone search when Q-Park does not send it |
-| Previous session start / end / duration / zone / zone code / address / license plate / fee | Sensor | The same for the session that ended last. The fee is the price Q-Park charged, in its currency. Read again when a session starts or ends |
+| Active session start / duration / estimated price | Sensor (timestamp, minutes, monetary) | When the active session started, how long it has run (updated with each poll) and its estimated price |
+| Active session zone code | Sensor | The code of the zone of the active session (for example `5190`). It comes from Q-Park, or from your history or a zone search when Q-Park does not send it. The attributes hold the rest: `zone_name`, `zone_uid`, `address`, `license_plate` and `session_end` |
+| Previous session start / duration / zone code / fee | Sensor | The same for the session that ended last. The fee is the price Q-Park charged, in its currency. The zone code sensor has the same attributes as for the active session. Read again when a session starts or ends |
 | Zone code | Text | Type the code of the zone here (for example `5190`). The Start parking button parks in this zone. Leave it empty to use the zone saved in the options |
 | License plate | Select (control) | The plate to park with, chosen from the plates registered in your Q-Park account. Automatic means the plate saved in the options, then the plate of your last session, then the default plate of the account. The `in_use` attribute shows which one is used |
 | Payment method | Select (control) | The payment method to pay with, chosen from the active ones in your account (shown as the kind and the last four characters). Automatic works the same way as for the plate |

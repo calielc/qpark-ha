@@ -196,7 +196,7 @@ async def test_address_sensor_shows_the_zone_address(
     await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
 
     # Assert
-    assert hass.states.get("sensor.q_park_active_session_address").state == "Stationsplein 1, Utrecht"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["address"] == "Stationsplein 1, Utrecht"
 
 
 async def test_address_lookup_failure_leaves_the_sensors_working(
@@ -215,8 +215,8 @@ async def test_address_lookup_failure_leaves_the_sensors_working(
     await hass.async_block_till_done()
 
     # Assert
-    assert hass.states.get("sensor.q_park_active_session_address").state == "unknown"
-    assert hass.states.get("sensor.q_park_active_session_zone").state == "Centrum"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["address"] is None
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["zone_name"] == "Centrum"
 
 
 async def test_a_session_without_zone_codes_has_no_address(
@@ -224,7 +224,7 @@ async def test_a_session_without_zone_codes_has_no_address(
 ) -> None:
     await _setup(hass, entry, aioclient_mock, [{**ACTIVE_SESSION, "Zone": {}}])
 
-    assert hass.states.get("sensor.q_park_active_session_address").state == "unknown"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["address"] is None
 
 
 async def test_start_button_needs_the_options_and_no_running_session(
@@ -604,10 +604,11 @@ async def test_last_session_sensors_show_the_most_recently_ended_session(
 
     # Assert
     assert hass.states.get("sensor.q_park_previous_session_start").state == "2026-11-25T15:42:51+00:00"
-    assert hass.states.get("sensor.q_park_previous_session_end").state == "2026-11-25T15:54:33+00:00"
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
-    assert hass.states.get("sensor.q_park_previous_session_address").state == "Stationsplein 1, Utrecht"
-    assert hass.states.get("sensor.q_park_previous_session_license_plate").state == "AB123C"
+    attributes = hass.states.get("sensor.q_park_previous_session_zone_code").attributes
+    assert attributes["session_end"].startswith("2026-11-25T15:54:33")
+    assert attributes["zone_name"] == "Woensel"
+    assert attributes["address"] == "Stationsplein 1, Utrecht"
+    assert attributes["license_plate"] == "AB123C"
     duration = hass.states.get("sensor.q_park_previous_session_duration")
     assert float(duration.state) == pytest.approx(11.7, abs=0.1)
     assert duration.attributes["unit_of_measurement"] == "min"
@@ -621,9 +622,9 @@ async def test_last_session_sensors_are_unknown_without_history(
 ) -> None:
     await _setup(hass, entry, aioclient_mock, [])
 
-    for key in ("start", "end", "duration", "zone", "address", "license_plate", "fee"):
+    for key in ("start", "duration", "zone_code", "fee"):
         assert hass.states.get(f"sensor.q_park_previous_session_{key}").state == "unknown"
-    assert hass.states.get("sensor.q_park_previous_session_fee").attributes.get("unit_of_measurement") is None
+    assert "zone_name" not in hass.states.get("sensor.q_park_previous_session_zone_code").attributes
 
 
 async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
@@ -632,7 +633,7 @@ async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
     # Arrange
     aioclient_mock.get(HISTORY_URL, status=500, text="down")
     await _setup(hass, entry, aioclient_mock, [])
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "unknown"
+    assert "zone_name" not in hass.states.get("sensor.q_park_previous_session_zone_code").attributes
 
     # Act: the next poll finds the history working again.
     aioclient_mock.clear_requests()
@@ -643,7 +644,7 @@ async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
     await hass.async_block_till_done()
 
     # Assert
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").attributes["zone_name"] == "Woensel"
 
 
 async def test_history_is_read_again_only_when_a_session_starts_or_ends(
@@ -669,7 +670,7 @@ async def test_history_is_read_again_only_when_a_session_starts_or_ends(
     # Assert
     assert unchanged == 1
     assert history_calls() == 1
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").attributes["zone_name"] == "Woensel"
 
 
 async def test_duration_sensor_counts_minutes_since_the_start(
@@ -700,7 +701,7 @@ async def test_refresh_now_reads_the_running_and_the_last_session_at_once(
 ) -> None:
     # Arrange
     await _setup(hass, entry, aioclient_mock, [])
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "unknown"
+    assert "zone_name" not in hass.states.get("sensor.q_park_previous_session_zone_code").attributes
     aioclient_mock.clear_requests()
     aioclient_mock.get(ACTIVE_URL, json={"Result": []})
     aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED]})
@@ -712,7 +713,7 @@ async def test_refresh_now_reads_the_running_and_the_last_session_at_once(
     await hass.services.async_call(DOMAIN, "refresh_now", {}, blocking=True)
 
     # Assert
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").attributes["zone_name"] == "Woensel"
     assert [call[1].path for call in aioclient_mock.mock_calls].count("/sessionhistory/v1/sessions/ended") == 1
 
 
