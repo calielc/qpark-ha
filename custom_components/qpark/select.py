@@ -128,7 +128,7 @@ class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Show the chosen zone and every zone found, with distance and where it is measured from."""
-        zones = [_describe(*item) for item in self.coordinator.nearby_zones]
+        zones = [_describe(*item) for item in self.coordinator.all_nearby_zones]
         chosen = next((zone for zone in zones if zone["zone_code"] == self.coordinator.zone_code), {})
         return {**chosen, "zones": zones}
 

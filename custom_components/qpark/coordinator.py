@@ -90,6 +90,7 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         self.found_zone: NearbyZone | None = None
         # The closest zones the Find nearest zone button found, with the distance in metres and the point it is from.
         self.nearby_zones: list[tuple[NearbyZone, int, str]] = []
+        self.all_nearby_zones: list[tuple[NearbyZone, int, str]] = []  # every zone found, for the attributes
         self.car_tracker = ""  # entity id of the car's device tracker; empty means the person who presses the button
         # Typed into the entities of the device; empty means: use the options, and then the last session.
         self.typed_plate = ""
@@ -219,14 +220,15 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
                 )
                 if zone.code not in found or distance < found[zone.code][0]:
                     found[zone.code] = (distance, zone, source)
-        ranked = sorted(found.values(), key=lambda item: item[0])[:SEARCH_COUNT]
+        ranked = sorted(found.values(), key=lambda item: item[0])[:SEARCH_LIMIT]
         if not ranked:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="no_zone_nearby",
                 translation_placeholders={"radius": str(SEARCH_RADIUS)},
             )
-        self.nearby_zones = [(zone, round(distance), source) for distance, zone, source in ranked]
+        self.all_nearby_zones = [(zone, round(distance), source) for distance, zone, source in ranked]
+        self.nearby_zones = self.all_nearby_zones[:SEARCH_COUNT]
         closest, distance, _source = self.nearby_zones[0]
         if distance <= AUTO_SELECT_DISTANCE:
             self.select_zone(closest)

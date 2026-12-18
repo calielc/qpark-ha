@@ -1378,7 +1378,7 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
     # Assert: five distinct codes, closest first, and the closest is already chosen.
     state = hass.states.get("select.q_park_nearby_zone")
     options = state.attributes["options"]
-    codes = [zone["zone_code"] for zone in state.attributes["zones"]]
+    codes = [zone["zone_code"] for zone in state.attributes["zones"][:5]]
     assert len(codes) == 5
     assert len(set(codes)) == 5
     assert options[2] == "1111 Street 1111"
@@ -1396,7 +1396,9 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
     assert state.attributes["distance"] == round(state.attributes["zones"][0]["distance"])
     assert state.attributes["zone_uid"] == "uid-4444"
     assert state.attributes["zone_provider"] == "npr"
-    assert [zone["zone_code"] for zone in state.attributes["zones"]] == codes
+    # The attribute keeps every zone found, also the ones that did not fit in the list.
+    assert len(state.attributes["zones"]) == 7
+    assert {zone["zone_code"] for zone in state.attributes["zones"]} >= {"3333", "7777"}
 
     # Act: choose another zone from the list.
     await hass.services.async_call(
