@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .api import NearbyZone
 from .coordinator import QParkConfigEntry, QParkCoordinator
 from .entity import QParkEntity
 
@@ -40,6 +41,7 @@ async def async_setup_entry(
                 in_use=lambda: coordinator.start_defaults()[2],
             ),
             QParkCarTrackerSelect(coordinator),
+            QParkNearbyZoneSelect(coordinator),
         ]
     )
 
@@ -77,6 +79,39 @@ class QParkCarTrackerSelect(QParkEntity, SelectEntity, RestoreEntity):
         """Save the choice."""
         self.coordinator.car_tracker = "" if option == PERSON_WHO_PRESSES else option
         self.coordinator.async_update_listeners()
+
+
+class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
+    """The closest zones the Find nearest zone button found; choosing one parks in it."""
+
+    _attr_translation_key = "nearby_zone"
+
+    def __init__(self, coordinator: QParkCoordinator) -> None:
+        """Initialise the selector."""
+        super().__init__(coordinator, "nearby_zone")
+
+    def _labels(self) -> dict[str, NearbyZone]:
+        """Return a label per found zone: the code, the name or address, and the distance."""
+        labels: dict[str, NearbyZone] = {}
+        for zone, distance in self.coordinator.nearby_zones:
+            where = zone.name or zone.address
+            labels[" · ".join(part for part in (zone.code, where, f"{distance} m") if part)] = zone
+        return labels
+
+    @property
+    def options(self) -> list[str]:
+        """Return the labels of the zones found, closest first."""
+        return list(self._labels())
+
+    @property
+    def current_option(self) -> str | None:
+        """Return the label of the zone in the zone code box, or None when it is not one of these."""
+        return next((label for label, zone in self._labels().items() if zone.code == self.coordinator.zone_code), None)
+
+    async def async_select_option(self, option: str) -> None:
+        """Park in the chosen zone."""
+        if (zone := self._labels().get(option)) is not None:
+            self.coordinator.select_zone(zone)
 
 
 class QParkChoiceSelect(QParkEntity, SelectEntity, RestoreEntity):

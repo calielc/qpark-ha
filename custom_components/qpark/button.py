@@ -10,7 +10,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
-from homeassistant.util import location as location_util
 
 from .api import ParkingType, QParkError, ZoneProvider
 from .const import (
@@ -26,9 +25,6 @@ from .coordinator import QParkConfigEntry, QParkCoordinator
 from .entity import QParkEntity
 
 PARALLEL_UPDATES = 1
-
-FIND_RADIUS = 500  # metres around the person
-FIND_LIMIT = 20
 
 
 async def async_setup_entry(
@@ -133,7 +129,7 @@ class QParkStopButton(QParkEntity, ButtonEntity):
 
 
 class QParkFindZoneButton(QParkEntity, ButtonEntity):
-    """Fills the zone code with the street zone closest to the car, or else to the person who presses the button."""
+    """Looks up the street zones around the car and the person who presses the button; the closest is selected."""
 
     _attr_translation_key = "find_nearest_zone"
 
@@ -141,15 +137,14 @@ class QParkFindZoneButton(QParkEntity, ButtonEntity):
         """Initialise the button."""
         super().__init__(coordinator, "find_nearest_zone")
 
-    def _search_location(self) -> tuple[float, float]:
-        """Return the car's position when its tracker has one, else the position of the person who pressed."""
-        if tracker := self.coordinator.car_tracker:
-            state = self.hass.states.get(tracker)
-            if state is not None:
-                latitude, longitude = state.attributes.get(ATTR_LATITUDE), state.attributes.get(ATTR_LONGITUDE)
-                if latitude is not None and longitude is not None:
-                    return float(latitude), float(longitude)
-        return self._pressing_person_location()
+    def _car_location(self) -> tuple[float, float] | None:
+        """Return the position of the car's tracker, or None when none is chosen or it has no position."""
+        if not (tracker := self.coordinator.car_tracker) or (state := self.hass.states.get(tracker)) is None:
+            return None
+        latitude, longitude = state.attributes.get(ATTR_LATITUDE), state.attributes.get(ATTR_LONGITUDE)
+        if latitude is None or longitude is None:
+            return None
+        return float(latitude), float(longitude)
 
     def _pressing_person_location(self) -> tuple[float, float]:
         """Return the position of the person that belongs to the user who pressed the button."""
@@ -170,33 +165,16 @@ class QParkFindZoneButton(QParkEntity, ButtonEntity):
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_person_for_user")
 
     async def async_press(self) -> None:
-        """Look up the zones around the person and keep the closest one that has a code."""
-        latitude, longitude = self._search_location()
+        """Search around the car and the person; either one is enough."""
+        origins: list[tuple[float, float]] = []
+        if car := self._car_location():
+            origins.append(car)
         try:
-            zones = await self.coordinator.client.async_get_nearby_zones(
-                latitude, longitude, radius=FIND_RADIUS, limit=FIND_LIMIT
-            )
-        except QParkError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="find_zones_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
-        candidates = [
-            (location_util.distance(latitude, longitude, zone.latitude, zone.longitude) or 0, zone)
-            for zone in zones
-            if zone.code and zone.latitude is not None and zone.longitude is not None
-        ]
-        if not candidates:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="no_zone_nearby",
-                translation_placeholders={"radius": str(FIND_RADIUS)},
-            )
-        zone = min(candidates, key=lambda item: item[0])[1]
-        self.coordinator.found_zone = zone
-        self.coordinator.zone_code = str(zone.code)
-        self.coordinator.async_update_listeners()
+            origins.append(self._pressing_person_location())
+        except ServiceValidationError:
+            if not origins:
+                raise
+        await self.coordinator.async_search_zones(origins)
 
 
 class QParkRefreshButton(QParkEntity, ButtonEntity):

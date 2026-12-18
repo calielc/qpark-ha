@@ -113,6 +113,9 @@
       },
       "car_tracker": {
         "name": "Car tracker"
+      },
+      "nearby_zone": {
+        "name": "Nearby zone"
       }
     }
   },

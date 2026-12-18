@@ -85,6 +85,9 @@
       },
       "car_tracker": {
         "default": "mdi:car-connected"
+      },
+      "nearby_zone": {
+        "default": "mdi:map-marker-multiple"
       }
     }
   },
