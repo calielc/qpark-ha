@@ -276,7 +276,7 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         return sessions
 
     async def _async_load_choices(self) -> None:
-        """Read the registered plates and the payment methods once, and again on Refresh active session."""
+        """Read the registered plates and the payment methods once, and again on Refresh now."""
         if self._choices_loaded:
             return
         try:

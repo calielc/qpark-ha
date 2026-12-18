@@ -1217,9 +1217,7 @@ async def test_the_refresh_button_reads_q_park_now(
     aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
 
     # Act
-    await hass.services.async_call(
-        "button", "press", {"entity_id": "button.q_park_refresh_active_session"}, blocking=True
-    )
+    await hass.services.async_call("button", "press", {"entity_id": "button.q_park_refresh_now"}, blocking=True)
 
     # Assert
     assert hass.states.get("binary_sensor.q_park_active_session").state == "on"
