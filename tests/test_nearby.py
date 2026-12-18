@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -196,7 +196,7 @@ async def test_address_sensor_shows_the_zone_address(
     await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
 
     # Assert
-    assert hass.states.get("sensor.q_park_active_session_address").state == "Stationsplein 1, Utrecht"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["address"] == "Stationsplein 1, Utrecht"
 
 
 async def test_address_lookup_failure_leaves_the_sensors_working(
@@ -215,8 +215,8 @@ async def test_address_lookup_failure_leaves_the_sensors_working(
     await hass.async_block_till_done()
 
     # Assert
-    assert hass.states.get("sensor.q_park_active_session_address").state == "unknown"
-    assert hass.states.get("sensor.q_park_active_session_zone").state == "Centrum"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["address"] is None
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["zone_name"] == "Centrum"
 
 
 async def test_a_session_without_zone_codes_has_no_address(
@@ -224,7 +224,7 @@ async def test_a_session_without_zone_codes_has_no_address(
 ) -> None:
     await _setup(hass, entry, aioclient_mock, [{**ACTIVE_SESSION, "Zone": {}}])
 
-    assert hass.states.get("sensor.q_park_active_session_address").state == "unknown"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").attributes["address"] is None
 
 
 async def test_start_button_needs_the_options_and_no_running_session(
@@ -604,10 +604,11 @@ async def test_last_session_sensors_show_the_most_recently_ended_session(
 
     # Assert
     assert hass.states.get("sensor.q_park_previous_session_start").state == "2026-11-25T15:42:51+00:00"
-    assert hass.states.get("sensor.q_park_previous_session_end").state == "2026-11-25T15:54:33+00:00"
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
-    assert hass.states.get("sensor.q_park_previous_session_address").state == "Stationsplein 1, Utrecht"
-    assert hass.states.get("sensor.q_park_previous_session_license_plate").state == "AB123C"
+    attributes = hass.states.get("sensor.q_park_previous_session_zone_code").attributes
+    assert attributes["session_end"].startswith("2026-11-25T15:54:33")
+    assert attributes["zone_name"] == "Woensel"
+    assert attributes["address"] == "Stationsplein 1, Utrecht"
+    assert attributes["license_plate"] == "AB123C"
     duration = hass.states.get("sensor.q_park_previous_session_duration")
     assert float(duration.state) == pytest.approx(11.7, abs=0.1)
     assert duration.attributes["unit_of_measurement"] == "min"
@@ -621,9 +622,9 @@ async def test_last_session_sensors_are_unknown_without_history(
 ) -> None:
     await _setup(hass, entry, aioclient_mock, [])
 
-    for key in ("start", "end", "duration", "zone", "address", "license_plate", "fee"):
+    for key in ("start", "duration", "zone_code", "fee"):
         assert hass.states.get(f"sensor.q_park_previous_session_{key}").state == "unknown"
-    assert hass.states.get("sensor.q_park_previous_session_fee").attributes.get("unit_of_measurement") is None
+    assert "zone_name" not in hass.states.get("sensor.q_park_previous_session_zone_code").attributes
 
 
 async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
@@ -632,7 +633,7 @@ async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
     # Arrange
     aioclient_mock.get(HISTORY_URL, status=500, text="down")
     await _setup(hass, entry, aioclient_mock, [])
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "unknown"
+    assert "zone_name" not in hass.states.get("sensor.q_park_previous_session_zone_code").attributes
 
     # Act: the next poll finds the history working again.
     aioclient_mock.clear_requests()
@@ -643,7 +644,7 @@ async def test_history_failure_leaves_the_last_session_unknown_and_is_retried(
     await hass.async_block_till_done()
 
     # Assert
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").attributes["zone_name"] == "Woensel"
 
 
 async def test_history_is_read_again_only_when_a_session_starts_or_ends(
@@ -669,7 +670,7 @@ async def test_history_is_read_again_only_when_a_session_starts_or_ends(
     # Assert
     assert unchanged == 1
     assert history_calls() == 1
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").attributes["zone_name"] == "Woensel"
 
 
 async def test_duration_sensor_counts_minutes_since_the_start(
@@ -700,7 +701,7 @@ async def test_refresh_now_reads_the_running_and_the_last_session_at_once(
 ) -> None:
     # Arrange
     await _setup(hass, entry, aioclient_mock, [])
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "unknown"
+    assert "zone_name" not in hass.states.get("sensor.q_park_previous_session_zone_code").attributes
     aioclient_mock.clear_requests()
     aioclient_mock.get(ACTIVE_URL, json={"Result": []})
     aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED]})
@@ -712,7 +713,7 @@ async def test_refresh_now_reads_the_running_and_the_last_session_at_once(
     await hass.services.async_call(DOMAIN, "refresh_now", {}, blocking=True)
 
     # Assert
-    assert hass.states.get("sensor.q_park_previous_session_zone").state == "Woensel"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").attributes["zone_name"] == "Woensel"
     assert [call[1].path for call in aioclient_mock.mock_calls].count("/sessionhistory/v1/sessions/ended") == 1
 
 
@@ -1221,3 +1222,365 @@ async def test_the_refresh_button_reads_q_park_now(
 
     # Assert
     assert hass.states.get("binary_sensor.q_park_active_session").state == "on"
+
+
+FIND_QUERY = "latitude=52.09&longitude=5.12&radiusInMeter=1000&limit=50"
+
+
+def _mock_zones(aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": [OWN_ZONE]})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": [EXTERNAL_ZONE]})
+
+
+async def _admin_id(hass: HomeAssistant, name: str) -> str:
+    user = await hass.auth.async_create_user(name, group_ids=["system-admin"])
+    return user.id
+
+
+async def _press_find(hass: HomeAssistant, user_id: str | None) -> None:
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.q_park_find_nearest_zone"},
+        blocking=True,
+        context=Context(user_id=user_id),
+    )
+
+
+async def test_find_nearest_zone_uses_the_car_tracker(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    _mock_zones(aioclient_mock)
+    hass.states.async_set("device_tracker.car", "not_home", {"latitude": 52.09, "longitude": 5.12})
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_car_tracker", "option": "device_tracker.car"},
+        blocking=True,
+    )
+
+    # Act
+    await _press_find(hass, None)
+
+    # Assert: the street zone with a code is chosen, and the box shows its code.
+    assert hass.states.get("text.q_park_zone_code").state == "5190"
+    assert entry.runtime_data.found_zone.uid == "772.C34"
+
+
+async def test_find_nearest_zone_falls_back_to_the_person_who_presses(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    _mock_zones(aioclient_mock)
+    me, other = await _admin_id(hass, "me"), await _admin_id(hass, "other")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+    hass.states.async_set("person.other", "not_home", {"user_id": other, "latitude": 1.0, "longitude": 1.0})
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert
+    assert hass.states.get("text.q_park_zone_code").state == "5190"
+
+
+@pytest.mark.parametrize("has_user", [False, True])
+async def test_find_nearest_zone_needs_a_user_with_a_person(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker, has_user: bool
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    user_id = await _admin_id(hass, "nobody") if has_user else None
+
+    # Act / Assert
+    with pytest.raises(ServiceValidationError):
+        await _press_find(hass, user_id)
+
+
+async def test_find_nearest_zone_reports_an_empty_search(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": [OWN_ZONE]})  # a garage has no code
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": []})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+
+    # Act / Assert
+    with pytest.raises(ServiceValidationError):
+        await _press_find(hass, me)
+
+
+async def test_start_parking_uses_the_zone_the_find_button_found(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: a new zone, not in the history, found around the car.
+    await _setup(hass, entry, aioclient_mock, [], {**OPTIONS, "zone_uid": None})
+    _mock_zones(aioclient_mock)
+    aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
+    hass.states.async_set("device_tracker.car", "not_home", {"latitude": 52.09, "longitude": 5.12})
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_car_tracker", "option": "device_tracker.car"},
+        blocking=True,
+    )
+    await _press_find(hass, None)
+
+    # Act
+    await hass.services.async_call("button", "press", {"entity_id": "button.q_park_start_parking"}, blocking=True)
+
+    # Assert: the start call named the zone id found by the button.
+    start_calls = [call for call in aioclient_mock.mock_calls if call[0] == "POST" and call[1].path.endswith("start")]
+    assert any("772.C34" in str(call[2]) for call in start_calls)
+
+
+def _street_zone(code: str, latitude: float) -> dict[str, Any]:
+    return {
+        "Id": f"uid-{code}",
+        "CountryCode": "NL",
+        "Name": f"Street {code}",
+        "ZoneProvider": 2,
+        "SellingPoints": [{"Id": f"sp{code}", "PublicId": code, "Location": {"Latitude": latitude, "Longitude": 5.12}}],
+    }
+
+
+async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_person(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: the person is at 52.09, the car at 52.10. Zone 1111 is found from both points.
+    await _setup(hass, entry, aioclient_mock, [])
+    person_zones = [_street_zone(code, lat) for code, lat in (("1111", 52.0905), ("2222", 52.0910), ("3333", 52.0920))]
+    car_zones = [_street_zone(code, lat) for code, lat in (("1111", 52.0905), ("4444", 52.1001), ("5555", 52.1003))]
+    car_zones += [_street_zone("6666", 52.1010), _street_zone("7777", 52.1020)]
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": person_zones})
+    car_query = "latitude=52.1&longitude=5.12&radiusInMeter=1000&limit=50"
+    aioclient_mock.get(f"{OWN_URL}?{car_query}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{car_query}", json={"Result": car_zones})
+    hass.states.async_set("device_tracker.car", "not_home", {"latitude": 52.1, "longitude": 5.12})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_car_tracker", "option": "device_tracker.car"},
+        blocking=True,
+    )
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert: five distinct codes, closest first, and the closest is already chosen.
+    state = hass.states.get("select.q_park_nearby_zone")
+    options = state.attributes["options"]
+    codes = [zone["zone_code"] for zone in state.attributes["zones"][:5]]
+    assert len(codes) == 5
+    assert len(set(codes)) == 5
+    assert options[2] == "1111 - Street 1111"
+    assert [option.split(" - ")[0] for option in options] == codes
+    assert state.attributes["zones"][2]["measured_from"] == "me"
+    assert state.attributes["zones"][2]["distance"] == 56
+    assert codes[:3] == ["4444", "5555", "1111"]  # 1111 is listed once, at its distance from the closer point
+    assert "3333" not in codes
+    assert "7777" not in codes
+    assert state.state == options[0]
+    assert hass.states.get("text.q_park_zone_code").state == "4444"
+    assert state.attributes["zone_code"] == "4444"
+    assert state.attributes["zone_name"] == "Street 4444"
+    assert state.attributes["measured_from"] == "the car"
+    assert state.attributes["distance"] == round(state.attributes["zones"][0]["distance"])
+    assert state.attributes["zone_uid"] == "uid-4444"
+    assert state.attributes["zone_provider"] == "npr"
+    # The attribute keeps every zone found, also the ones that did not fit in the list.
+    assert len(state.attributes["zones"]) == 7
+    assert {zone["zone_code"] for zone in state.attributes["zones"]} >= {"3333", "7777"}
+
+    # Act: choose another zone from the list.
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_nearby_zone", "option": options[2]},
+        blocking=True,
+    )
+
+    # Assert
+    assert hass.states.get("text.q_park_zone_code").state == codes[2]
+    assert hass.states.get("select.q_park_nearby_zone").attributes["zone_code"] == codes[2]
+    assert entry.runtime_data.found_zone.uid == f"uid-{codes[2]}"
+
+
+ENDED_SESSION = {
+    "Id": "ended-1",
+    "SessionStartUTC": "2099-12-14T10:00:00",
+    "SessionEndUTC": "2099-12-14T11:00:00",
+    "Zone": {"CountryCode": "nl", "UID": "7011", "Provider": 1, "SellingPoint": {"PublicId": "5190"}},
+}
+
+
+async def test_the_previous_and_active_session_show_the_zone_code_from_the_history(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: Q-Park sends no code for the running session, only the zone id the history knows.
+    aioclient_mock.get(HISTORY_URL, json={"Result": [ENDED_SESSION]})
+    entry.add_to_hass(hass)
+    aioclient_mock.get(ACTIVE_URL, json={"Result": [ACTIVE_SESSION]})
+    aioclient_mock.get(ZONE_URL, json={"Result": OWN_ZONE})
+    aioclient_mock.get(PLATES_URL, json={"Result": []})
+    aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
+
+    # Act
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Assert
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").state == "5190"
+    assert hass.states.get("sensor.q_park_active_session_zone_code").state == "5190"
+
+
+async def test_the_active_session_zone_code_comes_from_q_park_when_it_sends_one(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    session = {**ACTIVE_SESSION, "Zone": {**ACTIVE_SESSION["Zone"], "SellingPoint": {"PublicId": "6000"}}}
+
+    # Act
+    await _setup(hass, entry, aioclient_mock, [session])
+
+    # Assert: the code of the running session is its own, and nothing ended yet.
+    assert hass.states.get("sensor.q_park_active_session_zone_code").state == "6000"
+    assert hass.states.get("sensor.q_park_previous_session_zone_code").state == "unknown"
+
+
+async def test_a_zone_farther_than_200_metres_is_listed_but_not_selected(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: the only zone is about 550 metres away.
+    await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": [_street_zone("8888", 52.095)]})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert: it is on the list with its distance, but the zone code box stays as it was.
+    state = hass.states.get("select.q_park_nearby_zone")
+    assert state.attributes["options"] == ["8888 - Street 8888"]
+    assert state.attributes["zones"][0]["distance"] > 200
+    assert state.state == "unknown"
+    assert hass.states.get("text.q_park_zone_code").state == ""
+    assert entry.runtime_data.found_zone is None
+
+    # Act: choosing it by hand works.
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_nearby_zone", "option": "8888 - Street 8888"},
+        blocking=True,
+    )
+
+    # Assert
+    assert hass.states.get("text.q_park_zone_code").state == "8888"
+
+
+REAL_SHAPE_ZONE = {
+    "id": "772.A11",
+    "externalId": "A11",
+    "parentId": "772",
+    "type": "BETAALDP",
+    "zoneProvider": "NPR",
+    "countryCode": "nl",
+    "areas": [{"location": {"latitude": 51.44, "longitude": 5.47}}],
+    "sellingPoints": [
+        {
+            "id": "a",
+            "publicId": "5112",
+            "name": "Eindhoven - Stationsweg 54",
+            "location": {"latitude": 51.4417, "longitude": 5.4815},
+        },
+        {
+            "id": "b",
+            "publicId": "5127",
+            "name": "Eindhoven - Gagelstraat 6",
+            "location": {"latitude": 51.4410, "longitude": 5.4712},
+        },
+    ],
+    "name": "Centrum - uurtarief A",
+}
+
+
+def test_every_selling_point_of_a_street_zone_is_its_own_zone_with_city_and_address() -> None:
+    # Act
+    zones = NearbyZone.from_external_points(REAL_SHAPE_ZONE)
+    odd = NearbyZone.from_external_points({"id": "9.1", "sellingPoints": [{"publicId": "1", "name": "Eindhoven"}]})
+
+    # Assert
+    assert [(zone.code, zone.uid, zone.address, zone.city) for zone in zones] == [
+        ("5112", "772.A11", "Stationsweg 54", "Eindhoven"),
+        ("5127", "772.A11", "Gagelstraat 6", "Eindhoven"),
+    ]
+    assert zones[1].name == "Centrum - uurtarief A"
+    assert (zones[1].latitude, zones[1].longitude) == (51.4410, 5.4712)
+    assert NearbyZone.from_external(REAL_SHAPE_ZONE).code == "5112"
+    assert (odd[0].address, odd[0].city) == (None, "Eindhoven")
+
+
+async def test_the_closest_selling_point_of_a_zone_gives_the_code_with_its_address(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: the person stands next to the second selling point of the zone.
+    await _setup(hass, entry, aioclient_mock, [])
+    query = "latitude=51.441&longitude=5.4712&radiusInMeter=1000&limit=50"
+    aioclient_mock.get(f"{OWN_URL}?{query}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{query}", json={"Result": [REAL_SHAPE_ZONE]})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 51.441, "longitude": 5.4712})
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert
+    state = hass.states.get("select.q_park_nearby_zone")
+    assert state.state == "5127 - Centrum - uurtarief A"
+    assert state.attributes["address"] == "Gagelstraat 6"
+    assert state.attributes["city"] == "Eindhoven"
+    assert [zone["zone_code"] for zone in state.attributes["zones"]] == ["5127", "5112"]
+    assert hass.states.get("text.q_park_zone_code").state == "5127"
+
+
+HISTORY_ZONE = {
+    "uid": "772.C34",
+    "countryCode": "nl",
+    "name": "Rest Eindhoven - WoenselXL",
+    "publicId": "5190",
+    "sellingPoint": {"publicId": "5190", "name": "Eindhoven - Winkelcentrum Woensel 290 A"},
+}
+
+
+async def test_the_zone_code_sensors_carry_the_address_and_city_the_session_names(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: both the running and the ended session name their street in the selling point.
+    ended = {**ENDED_SESSION, "Zone": HISTORY_ZONE}
+    running = {**ACTIVE_SESSION, "Zone": {**HISTORY_ZONE, "Name": "Rest Eindhoven - WoenselXL"}}
+    aioclient_mock.get(HISTORY_URL, json={"Result": [ended]})
+    aioclient_mock.get(ACTIVE_URL, json={"Result": [running]})
+    aioclient_mock.get(PLATES_URL, json={"Result": []})
+    aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
+    entry.add_to_hass(hass)
+
+    # Act
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Assert: no zone lookup was needed.
+    for sensor in ("active", "previous"):
+        attributes = hass.states.get(f"sensor.q_park_{sensor}_session_zone_code").attributes
+        assert attributes["address"] == "Winkelcentrum Woensel 290 A"
+        assert attributes["city"] == "Eindhoven"
+    assert not [call for call in aioclient_mock.mock_calls if "facilities" in str(call[1])]

@@ -57,10 +57,13 @@ async def test_session_running(
     await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
 
     assert hass.states.get(BINARY).state == STATE_ON
-    assert hass.states.get("sensor.q_park_active_session_zone").state == "Centrum"
-    assert hass.states.get("sensor.q_park_active_session_license_plate").state == "AB123C"
-    assert hass.states.get("sensor.q_park_active_session_estimated_price").state == "4.5"
-    assert hass.states.get("sensor.q_park_active_session_end").state.startswith("2099-12-15T12:00")
+    attributes = hass.states.get("sensor.q_park_active_session_zone_code").attributes
+    assert attributes["zone_name"] == "Centrum"
+    assert attributes["license_plate"] == "AB123C"
+    price = hass.states.get("sensor.q_park_active_session_estimated_price")
+    assert price.state == "4.5"
+    assert price.attributes["unit_of_measurement"] == "EUR"
+    assert attributes["session_end"].startswith("2099-12-15T12:00")
     assert hass.states.get(STOP_BUTTON).state != STATE_UNAVAILABLE
 
 
@@ -68,7 +71,8 @@ async def test_no_session(hass: HomeAssistant, entry: MockConfigEntry, aioclient
     await _setup(hass, entry, aioclient_mock, [])
 
     assert hass.states.get(BINARY).state == STATE_OFF
-    assert hass.states.get("sensor.q_park_active_session_zone").state == STATE_UNKNOWN
+    assert hass.states.get("sensor.q_park_active_session_zone_code").state == STATE_UNKNOWN
+    assert "zone_name" not in hass.states.get("sensor.q_park_active_session_zone_code").attributes
     assert hass.states.get(STOP_BUTTON).state == STATE_UNAVAILABLE
 
 
@@ -202,9 +206,9 @@ async def test_entities_are_registered(
 
     registry = er.async_get(hass)
     unique_ids = {item.unique_id for item in er.async_entries_for_config_entry(registry, entry.entry_id)}
-    assert len(unique_ids) == 22
+    assert len(unique_ids) == 19
     assert {
-        f"{entry.entry_id}_session_address",
+        f"{entry.entry_id}_session_price",
         f"{entry.entry_id}_start_session",
         f"{entry.entry_id}_zone_code",
         f"{entry.entry_id}_license_plate",
@@ -213,3 +217,22 @@ async def test_entities_are_registered(
         f"{entry.entry_id}_session_duration",
         f"{entry.entry_id}_last_session_fee",
     } <= unique_ids
+
+
+async def test_sensors_of_an_earlier_version_are_removed(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: an older version registered the address and plate sensors.
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = {
+        key: registry.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry).entity_id
+        for key in ("session_address", "last_session_license_plate", "session_zone")
+    }
+
+    # Act
+    await _setup(hass, entry, aioclient_mock, [])
+
+    # Assert
+    assert all(registry.async_get(entity_id) is None for entity_id in old.values())
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_session_zone_code") is not None

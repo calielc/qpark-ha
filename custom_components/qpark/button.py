@@ -5,8 +5,9 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
@@ -33,7 +34,14 @@ async def async_setup_entry(
 ) -> None:
     """Set up the button."""
     coordinator = entry.runtime_data
-    async_add_entities([QParkStartButton(coordinator), QParkStopButton(coordinator), QParkRefreshButton(coordinator)])
+    async_add_entities(
+        [
+            QParkStartButton(coordinator),
+            QParkStopButton(coordinator),
+            QParkRefreshButton(coordinator),
+            QParkFindZoneButton(coordinator),
+        ]
+    )
 
 
 class QParkStartButton(QParkEntity, ButtonEntity):
@@ -62,14 +70,25 @@ class QParkStartButton(QParkEntity, ButtonEntity):
         """Start a session for the saved duration."""
         options = self._options
         typed = self.coordinator.zone_code
-        zone = await self.coordinator.async_resolve_zone(
-            # A code typed into the text box wins over the zone saved in the options.
-            zone_uid=None if typed else options.get(CONF_ZONE_UID),
-            zone_code=typed or options.get(CONF_ZONE_CODE),
-            country_code=options.get(CONF_ZONE_COUNTRY_CODE, DEFAULT_COUNTRY_CODE),
-            provider=ZoneProvider[options.get(CONF_ZONE_PROVIDER, "qpark").upper()],
-            parking_type=ParkingType[options.get(CONF_PARKING_TYPE, "non_barrier").upper()],
-        )
+        found = self.coordinator.found_zone
+        if found and typed and found.code == typed:
+            # The code came from the Find nearest zone button: it also knows the zone id, so a new zone works.
+            zone = await self.coordinator.async_resolve_zone(
+                zone_uid=found.uid,
+                zone_code=found.code,
+                country_code=found.country_code,
+                provider=found.provider,
+                parking_type=ParkingType.NON_BARRIER,
+            )
+        else:
+            zone = await self.coordinator.async_resolve_zone(
+                # A code typed into the text box wins over the zone saved in the options.
+                zone_uid=None if typed else options.get(CONF_ZONE_UID),
+                zone_code=typed or options.get(CONF_ZONE_CODE),
+                country_code=options.get(CONF_ZONE_COUNTRY_CODE, DEFAULT_COUNTRY_CODE),
+                provider=ZoneProvider[options.get(CONF_ZONE_PROVIDER, "qpark").upper()],
+                parking_type=ParkingType[options.get(CONF_PARKING_TYPE, "non_barrier").upper()],
+            )
         plate, country, payment = self.coordinator.start_defaults()
         minutes = self.coordinator.start_duration()  # 0 means no end time
         await self.coordinator.async_start_session(
@@ -107,6 +126,55 @@ class QParkStopButton(QParkEntity, ButtonEntity):
                 translation_placeholders={"error": str(err)},
             ) from err
         await self.coordinator.async_request_refresh()
+
+
+class QParkFindZoneButton(QParkEntity, ButtonEntity):
+    """Looks up the street zones around the car and the person who presses the button; the closest is selected."""
+
+    _attr_translation_key = "find_nearest_zone"
+
+    def __init__(self, coordinator: QParkCoordinator) -> None:
+        """Initialise the button."""
+        super().__init__(coordinator, "find_nearest_zone")
+
+    def _car_location(self) -> tuple[str, float, float] | None:
+        """Return the position of the car's tracker, or None when none is chosen or it has no position."""
+        if not (tracker := self.coordinator.car_tracker) or (state := self.hass.states.get(tracker)) is None:
+            return None
+        latitude, longitude = state.attributes.get(ATTR_LATITUDE), state.attributes.get(ATTR_LONGITUDE)
+        if latitude is None or longitude is None:
+            return None
+        return "the car", float(latitude), float(longitude)
+
+    def _pressing_person_location(self) -> tuple[str, float, float]:
+        """Return the position of the person that belongs to the user who pressed the button."""
+        user_id = self._context.user_id if self._context else None
+        if user_id is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_pressing_user")
+        for state in self.hass.states.async_all("person"):
+            if state.attributes.get("user_id") != user_id:
+                continue
+            latitude, longitude = state.attributes.get(ATTR_LATITUDE), state.attributes.get(ATTR_LONGITUDE)
+            if latitude is None or longitude is None:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="no_location",
+                    translation_placeholders={"entity": state.entity_id},
+                )
+            return state.name, float(latitude), float(longitude)
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_person_for_user")
+
+    async def async_press(self) -> None:
+        """Search around the car and the person; either one is enough."""
+        origins: list[tuple[str, float, float]] = []
+        if car := self._car_location():
+            origins.append(car)
+        try:
+            origins.append(self._pressing_person_location())
+        except ServiceValidationError:
+            if not origins:
+                raise
+        await self.coordinator.async_search_zones(origins)
 
 
 class QParkRefreshButton(QParkEntity, ButtonEntity):

@@ -10,11 +10,13 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import location as location_util
 
 from .api import (
     ActiveSession,
     HistorySession,
     LicensePlate,
+    NearbyZone,
     ParkingType,
     PaymentSetup,
     QParkAuthError,
@@ -41,6 +43,10 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+SEARCH_RADIUS = 1000  # metres around the car and the person
+SEARCH_LIMIT = 50  # zones asked per point
+AUTO_SELECT_DISTANCE = 200  # a zone farther away is listed but not put in the zone code box
+SEARCH_COUNT = 5  # zones kept in the Nearby zone select
 START_SETTLE_SECONDS = 4  # Q-Park lists a new session a few seconds after the start call
 START_SETTLE_TRIES = 4
 
@@ -73,12 +79,19 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         )
         self.client = client
         self._addresses: dict[tuple[str, str], str | None] = {}
+        self._zone_codes: dict[tuple[str, str], str] = {}  # (country, zone id) -> the code on the signs
         self.last_session: HistorySession | None = None
         self._history_for: frozenset[str] | None = None
         self.plates: list[LicensePlate] = []  # the plates and payment methods to choose from
         self.payment_setups: list[PaymentSetup] = []
         self._choices_loaded = False
         self.zone_code = ""  # typed into the zone code text box; the Start parking button parks there
+        # Set by the Find nearest zone button: the full zone behind `zone_code`, so a new zone can be started.
+        self.found_zone: NearbyZone | None = None
+        # The closest zones the Find nearest zone button found, with the distance in metres and the point it is from.
+        self.nearby_zones: list[tuple[NearbyZone, int, str]] = []
+        self.all_nearby_zones: list[tuple[NearbyZone, int, str]] = []  # every zone found, for the attributes
+        self.car_tracker = ""  # entity id of the car's device tracker; empty means the person who presses the button
         # Typed into the entities of the device; empty means: use the options, and then the last session.
         self.typed_plate = ""
         self.typed_payment = ""
@@ -177,6 +190,51 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             return self.typed_duration
         return float(self.config_entry.options.get(CONF_DURATION, DEFAULT_DURATION))
 
+    def select_zone(self, zone: NearbyZone) -> None:
+        """Park in this zone: put its code in the zone code box and keep the zone for the Start parking button."""
+        self.found_zone = zone
+        self._remember_zone_code(zone.country_code, zone.uid, zone.code)
+        self.zone_code = str(zone.code)
+        self.async_update_listeners()
+
+    async def async_search_zones(self, origins: list[tuple[str, float, float]]) -> None:
+        """Find the closest street zones around the named points, one per code, and select the closest."""
+        found: dict[str, tuple[float, NearbyZone, str]] = {}
+        for _name, latitude, longitude in origins:
+            try:
+                zones = await self.client.async_get_nearby_zones(
+                    latitude, longitude, radius=SEARCH_RADIUS, limit=SEARCH_LIMIT
+                )
+            except QParkError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="find_zones_failed",
+                    translation_placeholders={"error": str(err)},
+                ) from err
+            for zone in zones:
+                if not zone.code or zone.latitude is None or zone.longitude is None:
+                    continue  # garages have no code; only street zones can be started here
+                distance, source = min(
+                    (location_util.distance(lat, lon, zone.latitude, zone.longitude) or 0, name)
+                    for name, lat, lon in origins
+                )
+                if zone.code not in found or distance < found[zone.code][0]:
+                    found[zone.code] = (distance, zone, source)
+        ranked = sorted(found.values(), key=lambda item: item[0])[:SEARCH_LIMIT]
+        if not ranked:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="no_zone_nearby",
+                translation_placeholders={"radius": str(SEARCH_RADIUS)},
+            )
+        self.all_nearby_zones = [(zone, round(distance), source) for distance, zone, source in ranked]
+        self.nearby_zones = self.all_nearby_zones[:SEARCH_COUNT]
+        closest, distance, _source = self.nearby_zones[0]
+        if distance <= AUTO_SELECT_DISTANCE:
+            self.select_zone(closest)
+        else:
+            self.async_update_listeners()  # the list changed; the person picks a zone from it
+
     async def async_refresh_now(self) -> None:
         """Read the running session and the last session right now, and fail loudly when that does not work."""
         self._history_for = None
@@ -188,6 +246,16 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
     def address_of(self, session: ActiveSession | HistorySession) -> str | None:
         """Return the street address of the zone of a session, once it is known."""
         return self._addresses.get((session.zone_country_code or "", session.zone_uid or ""))
+
+    def zone_code_of(self, session: ActiveSession | HistorySession) -> str | None:
+        """Return the code of the zone of a session: its own, else one learned from the history or a zone search."""
+        if session.zone_code:
+            return session.zone_code
+        return self._zone_codes.get(((session.zone_country_code or "").upper(), session.zone_uid or ""))
+
+    def _remember_zone_code(self, country_code: str | None, uid: str | None, code: str | None) -> None:
+        if country_code and uid and code:
+            self._zone_codes[(country_code.upper(), uid)] = code
 
     async def _async_update_data(self) -> list[ActiveSession]:
         """Fetch the running sessions and the addresses of their zones."""
@@ -230,6 +298,8 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             _LOGGER.debug("No session history: %s", err)
             return
         self._history_for = running
+        for item in history:
+            self._remember_zone_code(item.zone_country_code, item.zone_uid, item.zone_code)
         ended = [(item.end, item) for item in history if item.end is not None]
         self.last_session = max(ended, key=lambda pair: pair[0])[1] if ended else None
         if self.last_session is not None:
@@ -237,8 +307,8 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
 
     async def _async_load_address(self, session: ActiveSession | HistorySession) -> None:
         """Look up the address of a zone once; a failed lookup must not break the session sensors."""
-        if not session.zone_country_code or not session.zone_uid:
-            return
+        if session.zone_address or not session.zone_country_code or not session.zone_uid:
+            return  # the session names its own address, or the zone cannot be looked up
         key = (session.zone_country_code, session.zone_uid)
         if key in self._addresses:
             return

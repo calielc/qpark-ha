@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -11,14 +12,32 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .api import ActiveSession, HistorySession
+from .const import DOMAIN
 from .coordinator import QParkConfigEntry, QParkCoordinator
 from .entity import QParkEntity
 
 PARALLEL_UPDATES = 0
+
+# Sensors an earlier version made; they are now attributes of the zone code sensors and are removed.
+OBSOLETE_KEYS = (
+    "session_end",
+    "session_zone",
+    "session_address",
+    "session_license_plate",
+    "last_session_end",
+    "last_session_zone",
+    "last_session_address",
+    "last_session_license_plate",
+)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -26,6 +45,7 @@ class QParkSensorDescription(SensorEntityDescription):
     """Describe a session sensor."""
 
     value_fn: Callable[[QParkCoordinator, ActiveSession], datetime | float | str | None]
+    attributes_fn: Callable[[QParkCoordinator, ActiveSession], dict[str, Any]] | None = None
 
 
 SENSORS = (
@@ -44,12 +64,6 @@ SENSORS = (
         value_fn=lambda _, item: (dt_util.utcnow() - item.start).total_seconds() / 60 if item.start else None,
     ),
     QParkSensorDescription(
-        key="session_end",
-        translation_key="session_end",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        value_fn=lambda _, item: item.end or item.allowed_until,
-    ),
-    QParkSensorDescription(
         key="session_price",
         translation_key="session_price",
         device_class=SensorDeviceClass.MONETARY,
@@ -57,19 +71,17 @@ SENSORS = (
         value_fn=lambda _, item: item.price,
     ),
     QParkSensorDescription(
-        key="session_zone",
-        translation_key="session_zone",
-        value_fn=lambda _, item: item.zone_name or item.zone_uid,
-    ),
-    QParkSensorDescription(
-        key="session_address",
-        translation_key="session_address",
-        value_fn=lambda coordinator, item: coordinator.address_of(item),
-    ),
-    QParkSensorDescription(
-        key="session_license_plate",
-        translation_key="session_license_plate",
-        value_fn=lambda _, item: item.license_plate,
+        key="session_zone_code",
+        translation_key="session_zone_code",
+        value_fn=lambda coordinator, item: coordinator.zone_code_of(item),
+        attributes_fn=lambda coordinator, item: {
+            "zone_name": item.zone_name,
+            "zone_uid": item.zone_uid,
+            "address": item.zone_address or coordinator.address_of(item),
+            "city": item.zone_city,
+            "license_plate": item.license_plate,
+            "session_end": _iso(item.end or item.allowed_until),
+        },
     ),
 )
 
@@ -79,6 +91,7 @@ class QParkLastSessionDescription(SensorEntityDescription):
     """Describe a sensor of the last ended session."""
 
     value_fn: Callable[[QParkCoordinator, HistorySession], datetime | float | str | None]
+    attributes_fn: Callable[[QParkCoordinator, HistorySession], dict[str, Any]] | None = None
 
 
 LAST_SESSION_SENSORS = (
@@ -89,12 +102,6 @@ LAST_SESSION_SENSORS = (
         value_fn=lambda _, item: item.start,
     ),
     QParkLastSessionDescription(
-        key="last_session_end",
-        translation_key="last_session_end",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        value_fn=lambda _, item: item.end,
-    ),
-    QParkLastSessionDescription(
         key="last_session_duration",
         translation_key="last_session_duration",
         device_class=SensorDeviceClass.DURATION,
@@ -103,26 +110,24 @@ LAST_SESSION_SENSORS = (
         value_fn=lambda _, item: (item.end - item.start).total_seconds() / 60 if item.start and item.end else None,
     ),
     QParkLastSessionDescription(
-        key="last_session_zone",
-        translation_key="last_session_zone",
-        value_fn=lambda _, item: item.zone_name or item.zone_uid,
-    ),
-    QParkLastSessionDescription(
-        key="last_session_address",
-        translation_key="last_session_address",
-        value_fn=lambda coordinator, item: coordinator.address_of(item),
-    ),
-    QParkLastSessionDescription(
-        key="last_session_license_plate",
-        translation_key="last_session_license_plate",
-        value_fn=lambda _, item: item.license_plate,
-    ),
-    QParkLastSessionDescription(
         key="last_session_fee",
         translation_key="last_session_fee",
         device_class=SensorDeviceClass.MONETARY,
         suggested_display_precision=2,
         value_fn=lambda _, item: item.price,
+    ),
+    QParkLastSessionDescription(
+        key="last_session_zone_code",
+        translation_key="last_session_zone_code",
+        value_fn=lambda coordinator, item: coordinator.zone_code_of(item),
+        attributes_fn=lambda coordinator, item: {
+            "zone_name": item.zone_name,
+            "zone_uid": item.zone_uid,
+            "address": item.zone_address or coordinator.address_of(item),
+            "city": item.zone_city,
+            "license_plate": item.license_plate,
+            "session_end": _iso(item.end),
+        },
     ),
 )
 
@@ -134,6 +139,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors."""
     coordinator = entry.runtime_data
+    registry = er.async_get(hass)
+    for key in OBSOLETE_KEYS:
+        if entity_id := registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}"):
+            registry.async_remove(entity_id)
     async_add_entities(QParkSessionSensor(coordinator, description) for description in SENSORS)
     async_add_entities(QParkLastSessionSensor(coordinator, description) for description in LAST_SESSION_SENSORS)
 
@@ -162,6 +171,12 @@ class QParkSessionSensor(QParkEntity, SensorEntity):
             return self.session.currency if self.session else None
         return super().native_unit_of_measurement
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the other values of the running session, on the zone code sensor."""
+        fn = self.entity_description.attributes_fn
+        return fn(self.coordinator, session) if fn and (session := self.session) else None
+
 
 class QParkLastSessionSensor(QParkEntity, SensorEntity):
     """A value of the last ended session; unknown until one has ended."""
@@ -186,3 +201,9 @@ class QParkLastSessionSensor(QParkEntity, SensorEntity):
         if self.entity_description.device_class is SensorDeviceClass.MONETARY:
             return self.coordinator.last_session.currency if self.coordinator.last_session else None
         return super().native_unit_of_measurement
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the other values of the last ended session, on the zone code sensor."""
+        fn = self.entity_description.attributes_fn
+        return fn(self.coordinator, last) if fn and (last := self.coordinator.last_session) else None

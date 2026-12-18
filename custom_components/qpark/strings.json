@@ -45,50 +45,35 @@
       },
       "refresh_now": {
         "name": "Refresh now"
+      },
+      "find_nearest_zone": {
+        "name": "Find nearest zone"
       }
     },
     "sensor": {
       "session_start": {
         "name": "Active session start"
       },
-      "session_end": {
-        "name": "Active session end"
-      },
-      "session_price": {
-        "name": "Active session estimated price"
-      },
-      "session_zone": {
-        "name": "Active session zone"
-      },
-      "session_license_plate": {
-        "name": "Active session license plate"
-      },
-      "session_address": {
-        "name": "Active session address"
+      "session_zone_code": {
+        "name": "Active session zone code"
       },
       "session_duration": {
         "name": "Active session duration"
       },
+      "session_price": {
+        "name": "Active session estimated price"
+      },
       "last_session_start": {
         "name": "Previous session start"
-      },
-      "last_session_end": {
-        "name": "Previous session end"
-      },
-      "last_session_zone": {
-        "name": "Previous session zone"
-      },
-      "last_session_fee": {
-        "name": "Previous session fee"
       },
       "last_session_duration": {
         "name": "Previous session duration"
       },
-      "last_session_address": {
-        "name": "Previous session address"
+      "last_session_fee": {
+        "name": "Previous session fee"
       },
-      "last_session_license_plate": {
-        "name": "Previous session license plate"
+      "last_session_zone_code": {
+        "name": "Previous session zone code"
       }
     },
     "text": {
@@ -107,6 +92,12 @@
       },
       "payment_method": {
         "name": "Payment method"
+      },
+      "car_tracker": {
+        "name": "Car tracker"
+      },
+      "nearby_zone": {
+        "name": "Nearby zone"
       }
     }
   },
@@ -149,6 +140,15 @@
     },
     "no_location": {
       "message": "No location found for {entity}. Pick a device tracker, person or zone with coordinates, or give latitude and longitude."
+    },
+    "no_pressing_user": {
+      "message": "Find nearest zone needs to be pressed by a user, or a car tracker must be chosen in the Car tracker select."
+    },
+    "no_person_for_user": {
+      "message": "No person is linked to your user. Link one in the person settings, or choose a car tracker in the Car tracker select."
+    },
+    "no_zone_nearby": {
+      "message": "No street parking zone with a code within {radius} metres."
     },
     "find_zones_failed": {
       "message": "Could not look up parking zones: {error}"

@@ -17,50 +17,35 @@
       },
       "refresh_now": {
         "default": "mdi:refresh"
+      },
+      "find_nearest_zone": {
+        "default": "mdi:map-marker-radius"
       }
     },
     "sensor": {
       "session_start": {
         "default": "mdi:timer-play-outline"
       },
-      "session_end": {
-        "default": "mdi:timer-stop-outline"
-      },
-      "session_price": {
-        "default": "mdi:cash"
-      },
-      "session_zone": {
-        "default": "mdi:map-marker"
-      },
-      "session_license_plate": {
-        "default": "mdi:car"
-      },
-      "session_address": {
-        "default": "mdi:map-marker-radius"
+      "session_zone_code": {
+        "default": "mdi:numeric"
       },
       "session_duration": {
         "default": "mdi:timer-sand"
       },
+      "session_price": {
+        "default": "mdi:cash"
+      },
       "last_session_start": {
         "default": "mdi:history"
-      },
-      "last_session_end": {
-        "default": "mdi:history"
-      },
-      "last_session_zone": {
-        "default": "mdi:map-marker-check-outline"
-      },
-      "last_session_fee": {
-        "default": "mdi:cash-check"
       },
       "last_session_duration": {
         "default": "mdi:timer-check-outline"
       },
-      "last_session_address": {
-        "default": "mdi:map-marker-radius-outline"
+      "last_session_fee": {
+        "default": "mdi:cash-check"
       },
-      "last_session_license_plate": {
-        "default": "mdi:car-clock"
+      "last_session_zone_code": {
+        "default": "mdi:numeric"
       }
     },
     "text": {
@@ -79,6 +64,12 @@
       },
       "payment_method": {
         "default": "mdi:credit-card-outline"
+      },
+      "car_tracker": {
+        "default": "mdi:car-connected"
+      },
+      "nearby_zone": {
+        "default": "mdi:map-marker-multiple"
       }
     }
   },
