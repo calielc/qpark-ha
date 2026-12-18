@@ -43,8 +43,9 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-SEARCH_RADIUS = 100  # metres around the car and the person
-SEARCH_LIMIT = 20  # zones asked per point
+SEARCH_RADIUS = 1000  # metres around the car and the person
+SEARCH_LIMIT = 50  # zones asked per point
+AUTO_SELECT_DISTANCE = 200  # a zone farther away is listed but not put in the zone code box
 SEARCH_COUNT = 5  # zones kept in the Nearby zone select
 START_SETTLE_SECONDS = 4  # Q-Park lists a new session a few seconds after the start call
 START_SETTLE_TRIES = 4
@@ -226,7 +227,11 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
                 translation_placeholders={"radius": str(SEARCH_RADIUS)},
             )
         self.nearby_zones = [(zone, round(distance), source) for distance, zone, source in ranked]
-        self.select_zone(self.nearby_zones[0][0])
+        closest, distance, _source = self.nearby_zones[0]
+        if distance <= AUTO_SELECT_DISTANCE:
+            self.select_zone(closest)
+        else:
+            self.async_update_listeners()  # the list changed; the person picks a zone from it
 
     async def async_refresh_now(self) -> None:
         """Read the running session and the last session right now, and fail loudly when that does not work."""

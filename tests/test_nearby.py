@@ -1225,7 +1225,7 @@ async def test_the_refresh_button_reads_q_park_now(
     assert hass.states.get("binary_sensor.q_park_active_session").state == "on"
 
 
-FIND_QUERY = "latitude=52.09&longitude=5.12&radiusInMeter=100&limit=20"
+FIND_QUERY = "latitude=52.09&longitude=5.12&radiusInMeter=1000&limit=50"
 
 
 def _mock_zones(aioclient_mock: AiohttpClientMocker) -> None:
@@ -1359,7 +1359,7 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
     car_zones += [_street_zone("6666", 52.1010), _street_zone("7777", 52.1020)]
     aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": []})
     aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": person_zones})
-    car_query = "latitude=52.1&longitude=5.12&radiusInMeter=100&limit=20"
+    car_query = "latitude=52.1&longitude=5.12&radiusInMeter=1000&limit=50"
     aioclient_mock.get(f"{OWN_URL}?{car_query}&language=en", json={"Result": []})
     aioclient_mock.get(f"{EXTERNAL_URL}?{car_query}", json={"Result": car_zones})
     hass.states.async_set("device_tracker.car", "not_home", {"latitude": 52.1, "longitude": 5.12})
@@ -1452,3 +1452,36 @@ async def test_the_active_session_zone_code_comes_from_q_park_when_it_sends_one(
     # Assert: the code of the running session is its own, and nothing ended yet.
     assert hass.states.get("sensor.q_park_active_session_zone_code").state == "6000"
     assert hass.states.get("sensor.q_park_previous_session_zone_code").state == "unknown"
+
+
+async def test_a_zone_farther_than_200_metres_is_listed_but_not_selected(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: the only zone is about 550 metres away.
+    await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": [_street_zone("8888", 52.095)]})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert: it is on the list with its distance, but the zone code box stays as it was.
+    state = hass.states.get("select.q_park_nearby_zone")
+    assert state.attributes["options"] == ["8888 Street 8888"]
+    assert state.attributes["zones"][0]["distance"] > 200
+    assert state.state == "unknown"
+    assert hass.states.get("text.q_park_zone_code").state == ""
+    assert entry.runtime_data.found_zone is None
+
+    # Act: choosing it by hand works.
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_nearby_zone", "option": "8888 Street 8888"},
+        blocking=True,
+    )
+
+    # Assert
+    assert hass.states.get("text.q_park_zone_code").state == "8888"
