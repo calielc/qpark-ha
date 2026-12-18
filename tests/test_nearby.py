@@ -1487,3 +1487,68 @@ async def test_a_zone_farther_than_200_metres_is_listed_but_not_selected(
 
     # Assert
     assert hass.states.get("text.q_park_zone_code").state == "8888"
+
+
+REAL_SHAPE_ZONE = {
+    "id": "772.A11",
+    "externalId": "A11",
+    "parentId": "772",
+    "type": "BETAALDP",
+    "zoneProvider": "NPR",
+    "countryCode": "nl",
+    "areas": [{"location": {"latitude": 51.44, "longitude": 5.47}}],
+    "sellingPoints": [
+        {
+            "id": "a",
+            "publicId": "5112",
+            "name": "Eindhoven - Stationsweg 54",
+            "location": {"latitude": 51.4417, "longitude": 5.4815},
+        },
+        {
+            "id": "b",
+            "publicId": "5127",
+            "name": "Eindhoven - Gagelstraat 6",
+            "location": {"latitude": 51.4410, "longitude": 5.4712},
+        },
+    ],
+    "name": "Centrum - uurtarief A",
+}
+
+
+def test_every_selling_point_of_a_street_zone_is_its_own_zone_with_city_and_address() -> None:
+    # Act
+    zones = NearbyZone.from_external_points(REAL_SHAPE_ZONE)
+    odd = NearbyZone.from_external_points({"id": "9.1", "sellingPoints": [{"publicId": "1", "name": "No dash"}]})
+
+    # Assert
+    assert [(zone.code, zone.uid, zone.address, zone.city) for zone in zones] == [
+        ("5112", "772.A11", "Stationsweg 54", "Eindhoven"),
+        ("5127", "772.A11", "Gagelstraat 6", "Eindhoven"),
+    ]
+    assert zones[1].name == "Centrum - uurtarief A"
+    assert (zones[1].latitude, zones[1].longitude) == (51.4410, 5.4712)
+    assert NearbyZone.from_external(REAL_SHAPE_ZONE).code == "5112"
+    assert (odd[0].address, odd[0].city) == (None, None)
+
+
+async def test_the_closest_selling_point_of_a_zone_gives_the_code_with_its_address(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: the person stands next to the second selling point of the zone.
+    await _setup(hass, entry, aioclient_mock, [])
+    query = "latitude=51.441&longitude=5.4712&radiusInMeter=1000&limit=50"
+    aioclient_mock.get(f"{OWN_URL}?{query}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{query}", json={"Result": [REAL_SHAPE_ZONE]})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 51.441, "longitude": 5.4712})
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert
+    state = hass.states.get("select.q_park_nearby_zone")
+    assert state.state == "5127 Gagelstraat 6"
+    assert state.attributes["address"] == "Gagelstraat 6"
+    assert state.attributes["city"] == "Eindhoven"
+    assert [zone["zone_code"] for zone in state.attributes["zones"]] == ["5127", "5112"]
+    assert hass.states.get("text.q_park_zone_code").state == "5127"

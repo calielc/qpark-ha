@@ -76,6 +76,8 @@ data:
 
 Two codes name a street zone. The zone code is the short number the app and the signs show (for example `5190`). The zone id is the internal one (for example `772.C34`). A zone code alone works for a zone you parked in before, because the integration reads the rest of the zone from your history. For a new zone, run `qpark.find_nearby_zones` with your car's device tracker (Developer tools, Actions, or a script that uses the response). It returns both for every zone, with the operator in `zone_provider`. Pass `zone_uid`, `zone_provider` and the `zone_code` to `start_session`.
 
+A street zone has one or more payment points, each with its own code and a name such as `Utrecht - Keizerstraat 33BIS`. The nearby search lists every payment point as its own entry, and takes the city and the street address from that name.
+
 Checked against the live backend: the zone search for Q-Park garages and for street zones, the active sessions call and the parking history. Not checked: starting and stopping a session. The address sensor depends on a zone lookup that returned no data for a garage, so it can stay unknown.
 
 Run `qpark.get_session_history` to see the payment method id (`payment_setup_id`) of your earlier sessions, and the codes of the zones you parked in.

@@ -226,22 +226,52 @@ class NearbyZone:
 
     @classmethod
     def from_external(cls, data: Mapping[str, Any]) -> NearbyZone:
-        """Build a zone from a street parking zone of another operator."""
+        """Build a zone from a street parking zone of another operator, from its first selling point."""
+        return cls.from_external_points(data)[0]
+
+    @classmethod
+    def from_external_points(cls, data: Mapping[str, Any]) -> list[NearbyZone]:
+        """Build one entry per selling point of a street zone (each has its own code and position).
+
+        A zone without selling points gives one entry without a code. The name of a selling point reads
+        "City - Street 12"; that gives the city and the street address.
+        """
         item = _lower_keys(data)
-        points = item.get("sellingpoints")
-        point = _lower_keys(points[0] if isinstance(points, list) and points else None)
-        latitude, longitude = _coordinates(point.get("location"))
-        provider = item.get("zoneprovider")
-        return cls(
-            country_code=str(item.get("countrycode", "")).upper(),
-            # Sessions use the "<parent>.<code>" id (772.C34), not the bare external code (C34).
-            uid=str(item.get("id") or item.get("externalid", "")),
-            name=_text(item.get("name")),
-            latitude=latitude,
-            longitude=longitude,
-            provider=_provider(provider),
-            selling_point=SellingPoint.from_api(points[0] if isinstance(points, list) and points else None),
-        )
+        points: list[dict[str, Any] | None] = [
+            point for point in item.get("sellingpoints") or [] if isinstance(point, dict)
+        ] or [None]
+        provider = _provider(item.get("zoneprovider"))
+        country = str(item.get("countrycode", "")).upper()
+        # Sessions use the "<parent>.<code>" id (772.C34), not the bare external code (C34).
+        uid = str(item.get("id") or item.get("externalid", ""))
+        name = _text(item.get("name"))
+        found: list[NearbyZone] = []
+        for point in points:
+            selling_point = SellingPoint.from_api(point)
+            latitude, longitude = _coordinates(_lower_keys(point).get("location"))
+            city, address = _split_point_name(selling_point.name if selling_point else None)
+            found.append(
+                cls(
+                    country_code=country,
+                    uid=uid,
+                    name=name,
+                    address=address,
+                    city=city,
+                    latitude=latitude,
+                    longitude=longitude,
+                    provider=provider,
+                    selling_point=selling_point,
+                )
+            )
+        return found
+
+
+def _split_point_name(name: str | None) -> tuple[str | None, str | None]:
+    """Split a selling point name such as "Utrecht - Keizerstraat 33BIS" into the city and the address."""
+    if not name or " - " not in name:
+        return None, None
+    city, address = name.split(" - ", 1)
+    return _text(city), _text(address)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -694,7 +724,9 @@ class QParkClient:
             [NearbyZone.from_physical(item) for item in own if isinstance(item, dict)] if isinstance(own, list) else []
         )
         if isinstance(external, list):
-            zones += [NearbyZone.from_external(item) for item in external if isinstance(item, dict)]
+            zones += [
+                zone for item in external if isinstance(item, dict) for zone in NearbyZone.from_external_points(item)
+            ]
         return zones
 
     async def async_get_zone_address(self, country_code: str, uid: str) -> str | None:
