@@ -45,6 +45,9 @@
       },
       "refresh_now": {
         "name": "Refresh now"
+      },
+      "find_nearest_zone": {
+        "name": "Find nearest zone"
       }
     },
     "sensor": {
@@ -107,6 +110,9 @@
       },
       "payment_method": {
         "name": "Payment method"
+      },
+      "car_tracker": {
+        "name": "Car tracker"
       }
     }
   },
@@ -149,6 +155,15 @@
     },
     "no_location": {
       "message": "No location found for {entity}. Pick a device tracker, person or zone with coordinates, or give latitude and longitude."
+    },
+    "no_pressing_user": {
+      "message": "Find nearest zone needs to be pressed by a user, or a car tracker must be chosen in the Car tracker select."
+    },
+    "no_person_for_user": {
+      "message": "No person is linked to your user. Link one in the person settings, or choose a car tracker in the Car tracker select."
+    },
+    "no_zone_nearby": {
+      "message": "No street parking zone with a code within {radius} metres."
     },
     "find_zones_failed": {
       "message": "Could not look up parking zones: {error}"

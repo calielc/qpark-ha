@@ -13,6 +13,7 @@ from .entity import QParkEntity
 PARALLEL_UPDATES = 0
 
 AUTOMATIC = "Automatic"  # the saved or last-session value; a dynamic list cannot be translated
+PERSON_WHO_PRESSES = "Person who presses"  # no car tracker: search around the user who presses the button
 
 
 async def async_setup_entry(
@@ -38,8 +39,44 @@ async def async_setup_entry(
                 choices=lambda: {setup.label: setup.id for setup in coordinator.payment_setups},
                 in_use=lambda: coordinator.start_defaults()[2],
             ),
+            QParkCarTrackerSelect(coordinator),
         ]
     )
+
+
+class QParkCarTrackerSelect(QParkEntity, SelectEntity, RestoreEntity):
+    """The device tracker of the car; the Find nearest zone button searches around it when it has a position."""
+
+    _attr_translation_key = "car_tracker"
+
+    def __init__(self, coordinator: QParkCoordinator) -> None:
+        """Initialise the selector."""
+        super().__init__(coordinator, "car_tracker")
+
+    @property
+    def options(self) -> list[str]:
+        """Return the person option and every device tracker (and the chosen one, even when it is gone)."""
+        trackers = set(self.hass.states.async_entity_ids("device_tracker"))
+        if self.coordinator.car_tracker:
+            trackers.add(self.coordinator.car_tracker)
+        return [PERSON_WHO_PRESSES, *sorted(trackers)]
+
+    @property
+    def current_option(self) -> str:
+        """Return the chosen tracker, or the person option when none is chosen."""
+        return self.coordinator.car_tracker or PERSON_WHO_PRESSES
+
+    async def async_added_to_hass(self) -> None:
+        """Bring back the choice from before a restart."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state.startswith("device_tracker."):
+            self.coordinator.car_tracker = last.state
+
+    async def async_select_option(self, option: str) -> None:
+        """Save the choice."""
+        self.coordinator.car_tracker = "" if option == PERSON_WHO_PRESSES else option
+        self.coordinator.async_update_listeners()
 
 
 class QParkChoiceSelect(QParkEntity, SelectEntity, RestoreEntity):

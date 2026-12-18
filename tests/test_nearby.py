@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -1221,3 +1221,117 @@ async def test_the_refresh_button_reads_q_park_now(
 
     # Assert
     assert hass.states.get("binary_sensor.q_park_active_session").state == "on"
+
+
+FIND_QUERY = "latitude=52.09&longitude=5.12&radiusInMeter=500&limit=20"
+
+
+def _mock_zones(aioclient_mock: AiohttpClientMocker) -> None:
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": [OWN_ZONE]})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": [EXTERNAL_ZONE]})
+
+
+async def _admin_id(hass: HomeAssistant, name: str) -> str:
+    user = await hass.auth.async_create_user(name, group_ids=["system-admin"])
+    return user.id
+
+
+async def _press_find(hass: HomeAssistant, user_id: str | None) -> None:
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.q_park_find_nearest_zone"},
+        blocking=True,
+        context=Context(user_id=user_id),
+    )
+
+
+async def test_find_nearest_zone_uses_the_car_tracker(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    _mock_zones(aioclient_mock)
+    hass.states.async_set("device_tracker.car", "not_home", {"latitude": 52.09, "longitude": 5.12})
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_car_tracker", "option": "device_tracker.car"},
+        blocking=True,
+    )
+
+    # Act
+    await _press_find(hass, None)
+
+    # Assert: the street zone with a code is chosen, and the box shows its code.
+    assert hass.states.get("text.q_park_zone_code").state == "5190"
+    assert entry.runtime_data.found_zone.uid == "772.C34"
+
+
+async def test_find_nearest_zone_falls_back_to_the_person_who_presses(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    _mock_zones(aioclient_mock)
+    me, other = await _admin_id(hass, "me"), await _admin_id(hass, "other")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+    hass.states.async_set("person.other", "not_home", {"user_id": other, "latitude": 1.0, "longitude": 1.0})
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert
+    assert hass.states.get("text.q_park_zone_code").state == "5190"
+
+
+@pytest.mark.parametrize("has_user", [False, True])
+async def test_find_nearest_zone_needs_a_user_with_a_person(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker, has_user: bool
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    user_id = await _admin_id(hass, "nobody") if has_user else None
+
+    # Act / Assert
+    with pytest.raises(ServiceValidationError):
+        await _press_find(hass, user_id)
+
+
+async def test_find_nearest_zone_reports_an_empty_search(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange
+    await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": [OWN_ZONE]})  # a garage has no code
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": []})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+
+    # Act / Assert
+    with pytest.raises(ServiceValidationError):
+        await _press_find(hass, me)
+
+
+async def test_start_parking_uses_the_zone_the_find_button_found(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: a new zone, not in the history, found around the car.
+    await _setup(hass, entry, aioclient_mock, [], {**OPTIONS, "zone_uid": None})
+    _mock_zones(aioclient_mock)
+    aioclient_mock.post(START_URL, json={"Result": ACTIVE_SESSION})
+    hass.states.async_set("device_tracker.car", "not_home", {"latitude": 52.09, "longitude": 5.12})
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_car_tracker", "option": "device_tracker.car"},
+        blocking=True,
+    )
+    await _press_find(hass, None)
+
+    # Act
+    await hass.services.async_call("button", "press", {"entity_id": "button.q_park_start_parking"}, blocking=True)
+
+    # Assert: the start call named the zone id found by the button.
+    start_calls = [call for call in aioclient_mock.mock_calls if call[0] == "POST" and call[1].path.endswith("start")]
+    assert any("772.C34" in str(call[2]) for call in start_calls)

@@ -202,7 +202,7 @@ async def test_entities_are_registered(
 
     registry = er.async_get(hass)
     unique_ids = {item.unique_id for item in er.async_entries_for_config_entry(registry, entry.entry_id)}
-    assert len(unique_ids) == 22
+    assert len(unique_ids) == 24
     assert {
         f"{entry.entry_id}_session_address",
         f"{entry.entry_id}_start_session",

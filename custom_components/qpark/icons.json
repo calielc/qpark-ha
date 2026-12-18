@@ -17,6 +17,9 @@
       },
       "refresh_now": {
         "default": "mdi:refresh"
+      },
+      "find_nearest_zone": {
+        "default": "mdi:map-marker-radius"
       }
     },
     "sensor": {
@@ -79,6 +82,9 @@
       },
       "payment_method": {
         "default": "mdi:credit-card-outline"
+      },
+      "car_tracker": {
+        "default": "mdi:car-connected"
       }
     }
   },

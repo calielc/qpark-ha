@@ -15,6 +15,7 @@ from .api import (
     ActiveSession,
     HistorySession,
     LicensePlate,
+    NearbyZone,
     ParkingType,
     PaymentSetup,
     QParkAuthError,
@@ -79,6 +80,9 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         self.payment_setups: list[PaymentSetup] = []
         self._choices_loaded = False
         self.zone_code = ""  # typed into the zone code text box; the Start parking button parks there
+        # Set by the Find nearest zone button: the full zone behind `zone_code`, so a new zone can be started.
+        self.found_zone: NearbyZone | None = None
+        self.car_tracker = ""  # entity id of the car's device tracker; empty means the person who presses the button
         # Typed into the entities of the device; empty means: use the options, and then the last session.
         self.typed_plate = ""
         self.typed_payment = ""
