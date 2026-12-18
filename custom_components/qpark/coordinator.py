@@ -86,8 +86,8 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         self.zone_code = ""  # typed into the zone code text box; the Start parking button parks there
         # Set by the Find nearest zone button: the full zone behind `zone_code`, so a new zone can be started.
         self.found_zone: NearbyZone | None = None
-        # The closest zones the Find nearest zone button found, with their distance in metres; the Nearby zone select.
-        self.nearby_zones: list[tuple[NearbyZone, int]] = []
+        # The closest zones the Find nearest zone button found, with the distance in metres and the point it is from.
+        self.nearby_zones: list[tuple[NearbyZone, int, str]] = []
         self.car_tracker = ""  # entity id of the car's device tracker; empty means the person who presses the button
         # Typed into the entities of the device; empty means: use the options, and then the last session.
         self.typed_plate = ""
@@ -193,10 +193,10 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         self.zone_code = str(zone.code)
         self.async_update_listeners()
 
-    async def async_search_zones(self, origins: list[tuple[float, float]]) -> None:
-        """Find the closest street zones around the points, one per code, and select the closest."""
-        found: dict[str, tuple[float, NearbyZone]] = {}
-        for latitude, longitude in origins:
+    async def async_search_zones(self, origins: list[tuple[str, float, float]]) -> None:
+        """Find the closest street zones around the named points, one per code, and select the closest."""
+        found: dict[str, tuple[float, NearbyZone, str]] = {}
+        for _name, latitude, longitude in origins:
             try:
                 zones = await self.client.async_get_nearby_zones(
                     latitude, longitude, radius=SEARCH_RADIUS, limit=SEARCH_LIMIT
@@ -210,11 +210,12 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             for zone in zones:
                 if not zone.code or zone.latitude is None or zone.longitude is None:
                     continue  # garages have no code; only street zones can be started here
-                distance = min(
-                    location_util.distance(lat, lon, zone.latitude, zone.longitude) or 0 for lat, lon in origins
+                distance, source = min(
+                    (location_util.distance(lat, lon, zone.latitude, zone.longitude) or 0, name)
+                    for name, lat, lon in origins
                 )
                 if zone.code not in found or distance < found[zone.code][0]:
-                    found[zone.code] = (distance, zone)
+                    found[zone.code] = (distance, zone, source)
         ranked = sorted(found.values(), key=lambda item: item[0])[:SEARCH_COUNT]
         if not ranked:
             raise ServiceValidationError(
@@ -222,7 +223,7 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
                 translation_key="no_zone_nearby",
                 translation_placeholders={"radius": str(SEARCH_RADIUS)},
             )
-        self.nearby_zones = [(zone, round(distance)) for distance, zone in ranked]
+        self.nearby_zones = [(zone, round(distance), source) for distance, zone, source in ranked]
         self.select_zone(self.nearby_zones[0][0])
 
     async def async_refresh_now(self) -> None:

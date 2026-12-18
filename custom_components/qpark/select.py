@@ -14,6 +14,7 @@ from .entity import QParkEntity
 PARALLEL_UPDATES = 0
 
 AUTOMATIC = "Automatic"  # the saved or last-session value; a dynamic list cannot be translated
+LABEL_SEPARATOR = " | "  # splits the Nearby zone label: the code, the name and the distance
 PERSON_WHO_PRESSES = "Person who presses"  # no car tracker: search around the user who presses the button
 
 
@@ -91,11 +92,12 @@ class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
         super().__init__(coordinator, "nearby_zone")
 
     def _labels(self) -> dict[str, NearbyZone]:
-        """Return a label per found zone: the code, the name or address, and the distance."""
+        """Return a label per found zone: "code | name | distance from the car", split on " | " to get the code."""
         labels: dict[str, NearbyZone] = {}
-        for zone, distance in self.coordinator.nearby_zones:
-            where = zone.name or zone.address
-            labels[" · ".join(part for part in (zone.code, where, f"{distance} m") if part)] = zone
+        for zone, distance, source in self.coordinator.nearby_zones:
+            where = (zone.name or zone.address or "").replace("|", "/")
+            parts = [str(zone.code), where, f"{distance} m from {source.replace('|', '/')}"]
+            labels[LABEL_SEPARATOR.join(part for part in parts if part)] = zone
         return labels
 
     @property
@@ -108,8 +110,13 @@ class QParkNearbyZoneSelect(QParkEntity, SelectEntity):
         """Return the label of the zone in the zone code box, or None when it is not one of these."""
         return next((label for label, zone in self._labels().items() if zone.code == self.coordinator.zone_code), None)
 
+    @property
+    def extra_state_attributes(self) -> dict[str, dict[str, str | None]]:
+        """Show the zone code behind each label."""
+        return {"codes": {label: zone.code for label, zone in self._labels().items()}}
+
     async def async_select_option(self, option: str) -> None:
-        """Park in the chosen zone."""
+        """Park in the chosen zone: its code goes into the zone code box."""
         if (zone := self._labels().get(option)) is not None:
             self.coordinator.select_zone(zone)
 

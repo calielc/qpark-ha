@@ -1375,20 +1375,24 @@ async def test_nearby_zone_select_lists_the_closest_five_around_the_car_and_the_
 
     # Assert: five distinct codes, closest first, and the closest is already chosen.
     state = hass.states.get("select.q_park_nearby_zone")
-    codes = [option.split(" · ")[0] for option in state.attributes["options"]]
+    options = state.attributes["options"]
+    codes = [state.attributes["codes"][option] for option in options]
     assert len(codes) == 5
     assert len(set(codes)) == 5
+    assert options[0].endswith("from the car")
+    assert options[2] == "1111 | Street 1111 | 56 m from me"
+    assert [option.split(" | ")[0] for option in options] == codes
     assert codes[:3] == ["4444", "5555", "1111"]  # 1111 is listed once, at its distance from the closer point
     assert "3333" not in codes
     assert "7777" not in codes
-    assert state.state == state.attributes["options"][0]
+    assert state.state == options[0]
     assert hass.states.get("text.q_park_zone_code").state == "4444"
 
     # Act: choose another zone from the list.
     await hass.services.async_call(
         "select",
         "select_option",
-        {"entity_id": "select.q_park_nearby_zone", "option": state.attributes["options"][2]},
+        {"entity_id": "select.q_park_nearby_zone", "option": options[2]},
         blocking=True,
     )
 

@@ -137,16 +137,16 @@ class QParkFindZoneButton(QParkEntity, ButtonEntity):
         """Initialise the button."""
         super().__init__(coordinator, "find_nearest_zone")
 
-    def _car_location(self) -> tuple[float, float] | None:
+    def _car_location(self) -> tuple[str, float, float] | None:
         """Return the position of the car's tracker, or None when none is chosen or it has no position."""
         if not (tracker := self.coordinator.car_tracker) or (state := self.hass.states.get(tracker)) is None:
             return None
         latitude, longitude = state.attributes.get(ATTR_LATITUDE), state.attributes.get(ATTR_LONGITUDE)
         if latitude is None or longitude is None:
             return None
-        return float(latitude), float(longitude)
+        return "the car", float(latitude), float(longitude)
 
-    def _pressing_person_location(self) -> tuple[float, float]:
+    def _pressing_person_location(self) -> tuple[str, float, float]:
         """Return the position of the person that belongs to the user who pressed the button."""
         user_id = self._context.user_id if self._context else None
         if user_id is None:
@@ -161,12 +161,12 @@ class QParkFindZoneButton(QParkEntity, ButtonEntity):
                     translation_key="no_location",
                     translation_placeholders={"entity": state.entity_id},
                 )
-            return float(latitude), float(longitude)
+            return state.name, float(latitude), float(longitude)
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="no_person_for_user")
 
     async def async_press(self) -> None:
         """Search around the car and the person; either one is enough."""
-        origins: list[tuple[float, float]] = []
+        origins: list[tuple[str, float, float]] = []
         if car := self._car_location():
             origins.append(car)
         try:
