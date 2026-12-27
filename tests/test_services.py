@@ -8,6 +8,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from custom_components.qpark.api import API_URL
 from custom_components.qpark.const import DOMAIN
+from custom_components.qpark.coordinator import START_SETTLE_TRIES
 from custom_components.qpark.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import (
@@ -144,33 +145,86 @@ async def test_stop_with_an_id_stops_only_that_session(
     ]
 
 
-async def test_stop_reads_again_until_the_session_is_gone(
-    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
-) -> None:
-    # Arrange: Q-Park still lists the session on the first read after the stop, and not on the second
+async def _stop_while_listed(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    *,
+    listed_reads: int,
+    stop: tuple[str, str, dict],
+) -> list:
+    """Stop the running session while Q-Park still lists it for the first `listed_reads` reads after the stop.
+
+    Returns the reads of the running sessions after the stop (the setup reads are not counted).
+    """
     await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
-    aioclient_mock.post(f"{SESSIONS}/{SESSION_ID}/stop", json={"Result": {}})
     reads = []
 
-    async def listed(method, url, data):
+    async def running(method, url, data):
         reads.append(url)
-        sessions = [ACTIVE_SESSION] if len(reads) == 1 else []
+        sessions = [ACTIVE_SESSION] if len(reads) <= listed_reads else []
         return AiohttpClientMockResponse(method, url, json={"Result": sessions})
 
     aioclient_mock.clear_requests()
     aioclient_mock.post(f"{SESSIONS}/{SESSION_ID}/stop", json={"Result": {}})
-    aioclient_mock.get(ACTIVE_URL, side_effect=listed)
+    aioclient_mock.get(ACTIVE_URL, side_effect=running)
     aioclient_mock.get(ZONE_URL, json={"Result": {}})
     aioclient_mock.get(HISTORY_URL, json={"Result": []})
     aioclient_mock.get(PLATES_URL, json={"Result": []})
     aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
 
-    # Act
-    await hass.services.async_call(DOMAIN, "stop_session", {}, blocking=True)
+    await hass.services.async_call(*stop, blocking=True)
+    return reads
+
+
+async def test_stop_reads_again_until_the_session_is_gone(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Act: Q-Park still lists the session on the first read after the stop, and not on the second
+    reads = await _stop_while_listed(hass, entry, aioclient_mock, listed_reads=1, stop=(DOMAIN, "stop_session", {}))
 
     # Assert
     assert len(reads) == 2
     assert hass.states.get("binary_sensor.q_park_active_session").state == "off"
+
+
+async def test_stop_button_reads_again_until_the_session_is_gone(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Act
+    reads = await _stop_while_listed(
+        hass,
+        entry,
+        aioclient_mock,
+        listed_reads=1,
+        stop=("button", "press", {"entity_id": "button.q_park_stop_parking"}),
+    )
+
+    # Assert
+    assert len(reads) == 2
+    assert hass.states.get("binary_sensor.q_park_active_session").state == "off"
+
+
+async def test_stop_gives_up_reading_when_the_session_stays_listed(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Act: Q-Park never drops the session within the tries
+    reads = await _stop_while_listed(hass, entry, aioclient_mock, listed_reads=99, stop=(DOMAIN, "stop_session", {}))
+
+    # Assert: it stops after the tries and leaves the next poll to correct the state
+    assert len(reads) == START_SETTLE_TRIES
+    assert hass.states.get("binary_sensor.q_park_active_session").state == "on"
+
+
+async def test_stopping_no_sessions_does_nothing(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    await _setup(hass, entry, aioclient_mock, [])
+    calls = len(aioclient_mock.mock_calls)
+
+    await entry.runtime_data.async_stop_sessions([])
+
+    assert len(aioclient_mock.mock_calls) == calls
 
 
 async def test_stop_failure_is_reported(

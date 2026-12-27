@@ -1,7 +1,7 @@
 """Data update coordinator for the Q-Park integration."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime, timedelta
 import logging
 import random
@@ -162,8 +162,10 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             if self.data:
                 break
 
-    async def async_stop_sessions(self, session_ids: list[str]) -> None:
+    async def async_stop_sessions(self, session_ids: Collection[str]) -> None:
         """Stop sessions, report a failure and refresh until Q-Park no longer lists them."""
+        if not session_ids:
+            return
         try:
             for session_id in session_ids:
                 await self.client.async_stop_session(session_id)
