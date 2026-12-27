@@ -7,11 +7,11 @@ from typing import Any
 from homeassistant.components.button import ButtonEntity
 from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .api import ParkingType, QParkError, ZoneProvider
+from .api import ParkingType, ZoneProvider
 from .const import (
     CONF_PARKING_TYPE,
     CONF_ZONE_CODE,
@@ -116,16 +116,7 @@ class QParkStopButton(QParkEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Stop the running sessions."""
-        try:
-            for item in self.coordinator.data:
-                await self.coordinator.client.async_stop_session(item.id)
-        except QParkError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="stop_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_stop_sessions([item.id for item in self.coordinator.data])
 
 
 class QParkFindZoneButton(QParkEntity, ButtonEntity):

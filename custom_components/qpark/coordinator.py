@@ -162,6 +162,24 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             if self.data:
                 break
 
+    async def async_stop_sessions(self, session_ids: list[str]) -> None:
+        """Stop sessions, report a failure and refresh until Q-Park no longer lists them."""
+        try:
+            for session_id in session_ids:
+                await self.client.async_stop_session(session_id)
+        except QParkError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="stop_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        # Like a new session, a stopped one stays listed for a few seconds, so read until it is gone.
+        for _ in range(START_SETTLE_TRIES):
+            await asyncio.sleep(START_SETTLE_SECONDS)
+            await self.async_refresh()
+            if not any(session.id in session_ids for session in self.data or []):
+                break
+
     def start_defaults(self) -> tuple[str | None, str, str | None]:
         """Return the plate, its country and the payment method to park with.
 

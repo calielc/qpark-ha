@@ -4,7 +4,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker, AiohttpClientMockResponse
 
 from custom_components.qpark.api import API_URL
 from custom_components.qpark.const import DOMAIN
@@ -142,6 +142,35 @@ async def test_stop_with_an_id_stops_only_that_session(
     assert [call[1].path for call in _posts(aioclient_mock)] == [
         "/mstpsessiontracking/v1/mobile/sessions/other-id/stop"
     ]
+
+
+async def test_stop_reads_again_until_the_session_is_gone(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: Q-Park still lists the session on the first read after the stop, and not on the second
+    await _setup(hass, entry, aioclient_mock, [ACTIVE_SESSION])
+    aioclient_mock.post(f"{SESSIONS}/{SESSION_ID}/stop", json={"Result": {}})
+    reads = []
+
+    async def listed(method, url, data):
+        reads.append(url)
+        sessions = [ACTIVE_SESSION] if len(reads) == 1 else []
+        return AiohttpClientMockResponse(method, url, json={"Result": sessions})
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(f"{SESSIONS}/{SESSION_ID}/stop", json={"Result": {}})
+    aioclient_mock.get(ACTIVE_URL, side_effect=listed)
+    aioclient_mock.get(ZONE_URL, json={"Result": {}})
+    aioclient_mock.get(HISTORY_URL, json={"Result": []})
+    aioclient_mock.get(PLATES_URL, json={"Result": []})
+    aioclient_mock.get(PAYMENTS_URL, json={"Result": []})
+
+    # Act
+    await hass.services.async_call(DOMAIN, "stop_session", {}, blocking=True)
+
+    # Assert
+    assert len(reads) == 2
+    assert hass.states.get("binary_sensor.q_park_active_session").state == "off"
 
 
 async def test_stop_failure_is_reported(
