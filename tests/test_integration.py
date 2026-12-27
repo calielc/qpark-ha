@@ -131,7 +131,8 @@ async def test_stop_button(hass: HomeAssistant, entry: MockConfigEntry, aioclien
 
     await hass.services.async_call("button", "press", {"entity_id": STOP_BUTTON}, blocking=True)
 
-    assert aioclient_mock.mock_calls[-2][1].path.endswith(f"{SESSION_ID}/stop")
+    posts = [call for call in aioclient_mock.mock_calls if call[0] == "POST"]
+    assert posts[-1][1].path.endswith(f"{SESSION_ID}/stop")
 
 
 async def test_start_service(hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker) -> None:

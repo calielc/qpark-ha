@@ -207,16 +207,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def stop_session(call: ServiceCall) -> None:
         coordinator = _get_coordinator(hass, call)
-        try:
-            for session_id in _session_ids(coordinator, call.data):
-                await coordinator.client.async_stop_session(session_id)
-        except QParkError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="stop_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
-        await coordinator.async_request_refresh()
+        await coordinator.async_stop_sessions(_session_ids(coordinator, call.data))
 
     async def set_end_time(call: ServiceCall) -> None:
         coordinator = _get_coordinator(hass, call)
