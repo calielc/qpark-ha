@@ -161,6 +161,8 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             await self.async_refresh()
             if self.data:
                 break
+        else:
+            _LOGGER.warning("Q-Park does not list the new session yet; the next scheduled read will show it")
 
     async def async_stop_sessions(self, session_ids: Collection[str]) -> None:
         """Stop sessions, report a failure and refresh until Q-Park no longer lists them."""
@@ -181,6 +183,8 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
             await self.async_refresh()
             if not any(session.id in session_ids for session in self.data or []):
                 break
+        else:
+            _LOGGER.warning("Q-Park still lists the stopped session; the next scheduled read will update it")
 
     def start_defaults(self) -> tuple[str | None, str, str | None]:
         """Return the plate, its country and the payment method to park with.
