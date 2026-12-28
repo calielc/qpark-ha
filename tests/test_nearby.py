@@ -1468,7 +1468,7 @@ async def test_a_zone_farther_than_200_metres_is_listed_but_not_selected(
     # Act
     await _press_find(hass, me)
 
-    # Assert: it is on the list with its distance, but the zone code box stays as it was.
+    # Assert: it is on the list with its distance, but the zone code box stays empty.
     state = hass.states.get("select.q_park_nearby_zone")
     assert state.attributes["options"] == ["8888 - Street 8888"]
     assert state.attributes["zones"][0]["distance"] > 200
@@ -1486,6 +1486,65 @@ async def test_a_zone_farther_than_200_metres_is_listed_but_not_selected(
 
     # Assert
     assert hass.states.get("text.q_park_zone_code").state == "8888"
+
+
+async def test_a_search_forgets_the_zone_of_an_earlier_one(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # Arrange: 8888 was chosen before, and is still on the list but about 550 metres away.
+    await _setup(hass, entry, aioclient_mock, [])
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": [_street_zone("8888", 52.095)]})
+    me = await _admin_id(hass, "me")
+    hass.states.async_set("person.me", "not_home", {"user_id": me, "latitude": 52.09, "longitude": 5.12})
+    await _press_find(hass, me)
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.q_park_nearby_zone", "option": "8888 - Street 8888"},
+        blocking=True,
+    )
+    assert hass.states.get("text.q_park_zone_code").state == "8888"
+
+    # Act
+    await _press_find(hass, me)
+
+    # Assert: it is listed again, but no longer chosen.
+    state = hass.states.get("select.q_park_nearby_zone")
+    assert state.attributes["options"] == ["8888 - Street 8888"]
+    assert state.state == "unknown"
+    assert "zone_code" not in state.attributes
+    assert hass.states.get("text.q_park_zone_code").state == ""
+    assert entry.runtime_data.found_zone is None
+
+
+@pytest.mark.parametrize("has_location", [False, True])
+async def test_a_failed_search_leaves_the_zone_list_and_the_zone_code_empty(
+    hass: HomeAssistant, entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker, has_location: bool
+) -> None:
+    # Arrange: a first search selects 5190; the next one has no location, or finds nothing.
+    await _setup(hass, entry, aioclient_mock, [])
+    _mock_zones(aioclient_mock)
+    me = await _admin_id(hass, "me")
+    person = {"user_id": me, "latitude": 52.09, "longitude": 5.12}
+    hass.states.async_set("person.me", "not_home", person)
+    await _press_find(hass, me)
+    assert hass.states.get("text.q_park_zone_code").state == "5190"
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{OWN_URL}?{FIND_QUERY}&language=en", json={"Result": []})
+    aioclient_mock.get(f"{EXTERNAL_URL}?{FIND_QUERY}", json={"Result": []})
+    hass.states.async_set("person.me", "not_home", person if has_location else {"user_id": me})
+
+    # Act
+    with pytest.raises(ServiceValidationError):
+        await _press_find(hass, me)
+
+    # Assert
+    state = hass.states.get("select.q_park_nearby_zone")
+    assert state.state == "unknown"
+    assert state.attributes["options"] == []
+    assert state.attributes["zones"] == []
+    assert hass.states.get("text.q_park_zone_code").state == ""
 
 
 REAL_SHAPE_ZONE = {
