@@ -157,6 +157,7 @@ class QParkFindZoneButton(QParkEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Search around the car and the person; either one is enough."""
+        self.coordinator.clear_zones()  # first, so a search that fails leaves no old zone behind
         origins: list[tuple[str, float, float]] = []
         if car := self._car_location():
             origins.append(car)

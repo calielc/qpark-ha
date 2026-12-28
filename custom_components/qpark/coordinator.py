@@ -221,6 +221,14 @@ class QParkCoordinator(DataUpdateCoordinator[list[ActiveSession]]):
         self.zone_code = str(zone.code)
         self.async_update_listeners()
 
+    def clear_zones(self) -> None:
+        """Forget the zones of the last search and the zone code, so an old zone never looks like the current one."""
+        self.found_zone = None
+        self.zone_code = ""
+        self.nearby_zones = []
+        self.all_nearby_zones = []
+        self.async_update_listeners()
+
     async def async_search_zones(self, origins: list[tuple[str, float, float]]) -> None:
         """Find the closest street zones around the named points, one per code, and select the closest."""
         found: dict[str, tuple[float, NearbyZone, str]] = {}
