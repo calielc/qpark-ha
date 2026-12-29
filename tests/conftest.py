@@ -6,6 +6,7 @@ import time
 from types import SimpleNamespace
 from typing import Any
 
+import habluetooth.util
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -17,6 +18,11 @@ from custom_components.qpark.const import (
     CONF_REFRESH_TOKEN,
     DOMAIN,
 )
+
+# habluetooth 10 removed recover_adapter, but the test plugin still patches it, and patch() needs the name to exist.
+# Remove this when pytest-homeassistant-custom-component no longer patches it.
+if not hasattr(habluetooth.util, "recover_adapter"):
+    habluetooth.util.recover_adapter = None
 
 API_KEY = "test-api-key"
 SESSION_ID = "11111111-2222-3333-4444-555555555555"
